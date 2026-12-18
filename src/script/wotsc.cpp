@@ -399,7 +399,13 @@ bool VerifyXmssQ256(std::span<const unsigned char> raw_sig,
 
 } // namespace
 
+// Grinding expectations under independent uniform draws prior to counter truncation:
+// - Domain-accepted grinding: W / N (where W = prod(radices), N = |A_S|)
+// - Raw single-draw counter-mode XOF grinding: 2^(xof_bits + b_z) / N
+
+// 0x01: W/N = 4,093.26, raw XOF 2^(120+8)/N = 1,047,875.45 <= 2^20
 const WotsCProfile PROFILE_WOTSC_196B{
+    .tag = WOTSC_PROFILE_TAG_196B,
     .id = "wotsc_128_196B_g20",
     .radices = RADICES_196B,
     .xof_bits = 120,
@@ -410,7 +416,9 @@ const WotsCProfile PROFILE_WOTSC_196B{
     .verif_ops = 5143,
 };
 
+// 0x02: W/N = 4,093.07, raw XOF 2^128/N = 4,093.07 <= 2^12 (power-of-two domain, b_z = 0)
 const WotsCProfile PROFILE_WOTSC_211B{
+    .tag = WOTSC_PROFILE_TAG_211B,
     .id = "wotsc_128_211B_g12",
     .radices = RADICES_211B,
     .xof_bits = 128,
@@ -421,7 +429,9 @@ const WotsCProfile PROFILE_WOTSC_211B{
     .verif_ops = 5141,
 };
 
+// 0x03: W/N = 4,093.06, raw XOF 2^140/N = 4,093.06 <= 2^12 (strict antichain, power-of-two domain, b_z = 0)
 const WotsCProfile PROFILE_WOTSC_243B{
+    .tag = WOTSC_PROFILE_TAG_243B_STRICT,
     .id = "wotsc_128_strict_243B_g12",
     .radices = RADICES_243B,
     .xof_bits = 140,
@@ -432,7 +442,9 @@ const WotsCProfile PROFILE_WOTSC_243B{
     .verif_ops = 4143,
 };
 
+// 0x08: W/N = 4,079.75, raw XOF 2^128/N = 4,079.75 <= 2^12 (power-of-two domain, b_z = 0)
 const WotsCProfile PROFILE_WOTSC_259B_FAST{
+    .tag = WOTSC_PROFILE_TAG_259B_FAST,
     .id = "wotsc_128_fast_259B_g12",
     .radices = RADICES_259B_FAST,
     .xof_bits = 128,
@@ -443,38 +455,96 @@ const WotsCProfile PROFILE_WOTSC_259B_FAST{
     .verif_ops = 1493,
 };
 
+// 0x05: 2^128 < W < 2^129 (rejection-sampled non-power-of-two domain, b_z = 0)
+//       Domain-accepted W/N = 1,047,952.75 <= 2^20; raw single-draw 129-bit XOF 2^129/N = 2,095,886.23 <= 2^21.
 const WotsCProfile PROFILE_WOTSC_196B_OPT{
+    .tag = WOTSC_PROFILE_TAG_196B_OPT,
     .id = "wotsc_128_opt_196B_g20",
     .radices = RADICES_196B_OPT,
     .xof_bits = 129,
     .b_z = 0,
     .target_sum = 15033,
     .ctr_bytes = 4,
-    .sig_bytes = 196,
+    .sig_bytes = WOTSC_196B_SIG_SIZE,
     .verif_ops = 4463,
 };
 
+// 0x06: 2^128 < W < 2^129 (rejection-sampled non-power-of-two domain, b_z = 0)
+//       Domain-accepted W/N = 65,419.05 <= 2^16; raw single-draw 129-bit XOF 2^129/N = 130,668.33 <= 2^17.
 const WotsCProfile PROFILE_WOTSC_243B_FAST{
+    .tag = WOTSC_PROFILE_TAG_243B_FAST,
     .id = "wotsc_128_fast_243B_g16",
     .radices = RADICES_243B_FAST,
     .xof_bits = 129,
     .b_z = 0,
     .target_sum = 3953,
     .ctr_bytes = 3,
-    .sig_bytes = 243,
+    .sig_bytes = WOTSC_243B_SIG_SIZE,
     .verif_ops = 1592,
 };
 
+// 0x07: W/N = 1,023.25, raw XOF 2^128/N = 1,023.25 <= 2^10 (power-of-two domain, b_z = 0)
 const WotsCProfile PROFILE_WOTSC_258B_G10{
+    .tag = WOTSC_PROFILE_TAG_258B_G10,
     .id = "wotsc_128_fast_258B_g10",
     .radices = RADICES_258B_G10,
     .xof_bits = 128,
     .b_z = 0,
     .target_sum = 2278,
     .ctr_bytes = 2,
-    .sig_bytes = 258,
+    .sig_bytes = WOTSC_258B_G10_SIG_SIZE,
     .verif_ops = 1804,
 };
+
+bool IsValidProfileTag(uint8_t tag) noexcept
+{
+    return tag >= WOTSC_PROFILE_TAG_196B && tag <= WOTSC_PROFILE_TAG_259B_FAST;
+}
+
+bool IsValidPubKey(std::span<const unsigned char> pubkey) noexcept
+{
+    if (pubkey.size() == WOTSC_PUBKEY_SIZE) {
+        return true;
+    }
+    if (pubkey.size() == WOTSC_TAGGED_PUBKEY_SIZE) {
+        return IsValidProfileTag(pubkey[0]);
+    }
+    return false;
+}
+
+std::array<unsigned char, WOTSC_TAGGED_PUBKEY_SIZE> MakeTaggedPubKey(
+    uint8_t profile_tag,
+    std::span<const unsigned char> pubkey32) noexcept
+{
+    assert(IsValidProfileTag(profile_tag));
+    assert(pubkey32.size() == WOTSC_PUBKEY_SIZE);
+    std::array<unsigned char, WOTSC_TAGGED_PUBKEY_SIZE> out{};
+    out[0] = profile_tag;
+    std::memcpy(out.data() + 1, pubkey32.data(), WOTSC_PUBKEY_SIZE);
+    return out;
+}
+
+std::optional<size_t> ExpectedRawSigSizeForTag(uint8_t tag) noexcept
+{
+    switch (tag) {
+    case WOTSC_PROFILE_TAG_196B:
+    case WOTSC_PROFILE_TAG_196B_OPT:
+        return WOTSC_196B_SIG_SIZE;
+    case WOTSC_PROFILE_TAG_211B:
+        return WOTSC_211B_SIG_SIZE;
+    case WOTSC_PROFILE_TAG_243B_STRICT:
+    case WOTSC_PROFILE_TAG_243B_FAST:
+        return WOTSC_243B_SIG_SIZE;
+    case WOTSC_PROFILE_TAG_XMSS_325B:
+        return XMSS_Q256_325B_SIG_SIZE;
+    case WOTSC_PROFILE_TAG_258B_G10:
+        return WOTSC_258B_G10_SIG_SIZE;
+    case WOTSC_PROFILE_TAG_259B_FAST:
+        return WOTSC_259B_FAST_SIG_SIZE;
+    default:
+        return std::nullopt;
+    }
+}
 
 bool IsValidRawSigSize(size_t len) noexcept
 {
@@ -506,6 +576,43 @@ bool SplitSigAndHashType(std::span<const unsigned char> sig,
         return true;
     }
     if (serror) *serror = SCRIPT_ERR_WOTSC_SIG_SIZE;
+    return false;
+}
+
+bool SplitSigAndHashType(std::span<const unsigned char> sig,
+                         std::span<const unsigned char> pubkey,
+                         std::span<const unsigned char>& raw_sig_out,
+                         uint8_t& hash_type_out,
+                         ScriptError* serror) noexcept
+{
+    if (pubkey.size() == WOTSC_PUBKEY_SIZE) {
+        return SplitSigAndHashType(sig, raw_sig_out, hash_type_out, serror);
+    }
+    if (pubkey.size() == WOTSC_TAGGED_PUBKEY_SIZE) {
+        const auto expected = ExpectedRawSigSizeForTag(pubkey[0]);
+        if (!expected) {
+            if (serror) *serror = SCRIPT_ERR_PUBKEYTYPE;
+            return false;
+        }
+        if (sig.size() == *expected) {
+            raw_sig_out = sig;
+            hash_type_out = SIGHASH_DEFAULT;
+            return true;
+        }
+        if (sig.size() == *expected + 1) {
+            const uint8_t ht = sig.back();
+            if (ht == SIGHASH_DEFAULT) {
+                if (serror) *serror = SCRIPT_ERR_WOTSC_SIG_HASHTYPE;
+                return false;
+            }
+            raw_sig_out = sig.subspan(0, *expected);
+            hash_type_out = ht;
+            return true;
+        }
+        if (serror) *serror = SCRIPT_ERR_WOTSC_SIG_SIZE;
+        return false;
+    }
+    if (serror) *serror = SCRIPT_ERR_PUBKEYTYPE;
     return false;
 }
 
@@ -552,6 +659,40 @@ bool VerifyRawSignature(std::span<const unsigned char> raw_sig,
     }
 }
 
+bool VerifySignature(std::span<const unsigned char> raw_sig,
+                     std::span<const unsigned char> pubkey,
+                     const uint256& sighash) noexcept
+{
+    if (pubkey.size() == WOTSC_PUBKEY_SIZE) {
+        return VerifyRawSignature(raw_sig, pubkey, sighash);
+    }
+    if (pubkey.size() != WOTSC_TAGGED_PUBKEY_SIZE) {
+        return false;
+    }
+    const uint8_t tag = pubkey[0];
+    const auto pk32 = pubkey.subspan(1, WOTSC_PUBKEY_SIZE);
+    switch (tag) {
+    case WOTSC_PROFILE_TAG_196B:
+        return VerifyWotsCProfile(PROFILE_WOTSC_196B, raw_sig, pk32, sighash);
+    case WOTSC_PROFILE_TAG_211B:
+        return VerifyWotsCProfile(PROFILE_WOTSC_211B, raw_sig, pk32, sighash);
+    case WOTSC_PROFILE_TAG_243B_STRICT:
+        return VerifyWotsCProfile(PROFILE_WOTSC_243B, raw_sig, pk32, sighash);
+    case WOTSC_PROFILE_TAG_XMSS_325B:
+        return VerifyXmssQ256(raw_sig, pk32, sighash);
+    case WOTSC_PROFILE_TAG_196B_OPT:
+        return VerifyWotsCProfile(PROFILE_WOTSC_196B_OPT, raw_sig, pk32, sighash);
+    case WOTSC_PROFILE_TAG_243B_FAST:
+        return VerifyWotsCProfile(PROFILE_WOTSC_243B_FAST, raw_sig, pk32, sighash);
+    case WOTSC_PROFILE_TAG_258B_G10:
+        return VerifyWotsCProfile(PROFILE_WOTSC_258B_G10, raw_sig, pk32, sighash);
+    case WOTSC_PROFILE_TAG_259B_FAST:
+        return VerifyWotsCProfile(PROFILE_WOTSC_259B_FAST, raw_sig, pk32, sighash);
+    default:
+        return false;
+    }
+}
+
 std::array<unsigned char, WOTSC_PUBKEY_SIZE> Keygen(const WotsCProfile& profile,
                                                     std::span<const unsigned char> sk_seed16,
                                                     std::span<const unsigned char> pk_seed16)
@@ -580,9 +721,14 @@ std::optional<std::vector<unsigned char>> Sign(const WotsCProfile& profile,
 {
     assert(sk_seed16.size() == WOTSC_N);
     assert(pk_seed16.size() == WOTSC_N);
+    assert(profile.ctr_bytes >= 1 && profile.ctr_bytes <= 4);
+
+    const uint64_t ctr_cap = (profile.ctr_bytes == 4) ? (uint64_t{1} << 32) : (uint64_t{1} << (8 * profile.ctr_bytes));
+    const uint64_t ctr_limit = std::min<uint64_t>(max_ctr, ctr_cap);
 
     uint32_t digits[16];
-    for (uint32_t ctr = 0; ctr < max_ctr; ++ctr) {
+    for (uint64_t ctr64 = 0; ctr64 < ctr_limit; ++ctr64) {
+        const uint32_t ctr = static_cast<uint32_t>(ctr64);
         if (!DecodeDigestXOFStack(profile, pk_seed16.data(), sighash.data(), ctr, digits)) {
             continue;
         }

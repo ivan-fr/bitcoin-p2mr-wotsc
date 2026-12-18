@@ -1126,7 +1126,7 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                             return set_error(serror, SCRIPT_ERR_TAPSCRIPT_VALIDATION_WEIGHT);
                         }
                     }
-                    if (pubkey.size() != wotsc::WOTSC_PUBKEY_SIZE) {
+                    if (!wotsc::IsValidPubKey(pubkey)) {
                         return set_error(serror, SCRIPT_ERR_PUBKEYTYPE);
                     }
                     if (success && !checker.CheckWotsCSignature(sig, pubkey, sigversion, execdata, serror)) {
@@ -1775,11 +1775,11 @@ template <class T>
 bool GenericTransactionSignatureChecker<T>::CheckWotsCSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey_in, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror) const
 {
     assert(sigversion == SigVersion::TAPSCRIPT);
-    assert(pubkey_in.size() == wotsc::WOTSC_PUBKEY_SIZE);
+    assert(wotsc::IsValidPubKey(pubkey_in));
 
     std::span<const unsigned char> raw_sig;
     uint8_t hashtype = SIGHASH_DEFAULT;
-    if (!wotsc::SplitSigAndHashType(sig, raw_sig, hashtype, serror)) {
+    if (!wotsc::SplitSigAndHashType(sig, pubkey_in, raw_sig, hashtype, serror)) {
         return false; // serror is set
     }
     uint256 sighash;
@@ -1787,7 +1787,7 @@ bool GenericTransactionSignatureChecker<T>::CheckWotsCSignature(std::span<const 
     if (!SignatureHashSchnorr(sighash, execdata, *txTo, nIn, hashtype, sigversion, *this->txdata, m_mdb)) {
         return set_error(serror, SCRIPT_ERR_WOTSC_SIG_HASHTYPE);
     }
-    if (!wotsc::VerifyRawSignature(raw_sig, pubkey_in, sighash)) {
+    if (!wotsc::VerifySignature(raw_sig, pubkey_in, sighash)) {
         return set_error(serror, SCRIPT_ERR_WOTSC_SIG);
     }
     return true;

@@ -56,10 +56,10 @@ CScript BuildP2MRScriptPubKey(const uint256& root)
     return CScript() << OP_2 << std::vector<unsigned char>(root.begin(), root.end());
 }
 
-CScript BuildWotsCLeafScript(std::span<const unsigned char> pubkey32)
+CScript BuildWotsCLeafScript(std::span<const unsigned char> pubkey)
 {
-    BOOST_REQUIRE_EQUAL(pubkey32.size(), wotsc::WOTSC_PUBKEY_SIZE);
-    return CScript() << std::vector<unsigned char>(pubkey32.begin(), pubkey32.end()) << OP_CHECKSIG_WOTSC;
+    BOOST_REQUIRE(wotsc::IsValidPubKey(pubkey));
+    return CScript() << std::vector<unsigned char>(pubkey.begin(), pubkey.end()) << OP_CHECKSIG_WOTSC;
 }
 
 struct ParsedPositiveVector {
@@ -495,6 +495,190 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_fast_259B_and_sighash_all)
     BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_OK);
 }
 
+BOOST_AUTO_TEST_CASE(p2mr_wotsc_tagged_profiles_05_06_07)
+{
+    constexpr unsigned int flags = STANDARD_SCRIPT_VERIFY_FLAGS | SCRIPT_VERIFY_P2MR_WOTSC;
+
+    struct TaggedProfileSpec {
+        const wotsc::WotsCProfile* profile;
+        uint8_t wrong_same_len_tag;
+        int64_t expected_wu;
+        int64_t expected_vb;
+    };
+
+    const std::array<TaggedProfileSpec, 3> specs = {{
+        {&wotsc::PROFILE_WOTSC_196B_OPT, wotsc::WOTSC_PROFILE_TAG_196B, 786, 197},
+        {&wotsc::PROFILE_WOTSC_243B_FAST, wotsc::WOTSC_PROFILE_TAG_243B_STRICT, 833, 209},
+        {&wotsc::PROFILE_WOTSC_258B_G10, wotsc::WOTSC_PROFILE_TAG_259B_FAST, 850, 213},
+    }};
+
+    for (size_t idx = 0; idx < specs.size(); ++idx) {
+        const auto& spec = specs[idx];
+        const auto& prof = *spec.profile;
+        const std::array<unsigned char, 16> sk_seed = {
+            static_cast<unsigned char>(0x31 + idx), 0x42, 0x53, 0x64, 0x75, 0x86, 0x97, 0xa8,
+            0xb9, 0xca, 0xdb, 0xec, 0xfd, 0x0e, 0x1f, 0x20};
+        const std::array<unsigned char, 16> pk_seed = {
+            static_cast<unsigned char>(0x81 + idx), 0x72, 0x63, 0x54, 0x45, 0x36, 0x27, 0x18,
+            0x09, 0xfa, 0xeb, 0xdc, 0xcd, 0xbe, 0xaf, 0x90};
+
+        const auto pk32 = wotsc::Keygen(prof, sk_seed, pk_seed);
+        const auto tagged_pk = wotsc::MakeTaggedPubKey(prof.tag, pk32);
+        const CScript leaf_script = BuildWotsCLeafScript(tagged_pk);
+        const std::vector<unsigned char> leaf_bytes(leaf_script.begin(), leaf_script.end());
+        const uint256 tapleaf_hash = ComputeTapleafHash(TAPROOT_LEAF_TAPSCRIPT, leaf_bytes);
+        const CScript p2mr_spk = BuildP2MRScriptPubKey(tapleaf_hash);
+
+        CMutableTransaction mtx;
+        mtx.version = 2;
+        mtx.nLockTime = 880000 + static_cast<uint32_t>(idx);
+        mtx.vin.emplace_back(COutPoint{Txid::FromUint256(uint256::ONE), static_cast<uint32_t>(idx)}, CScript{}, 0xfffffffdU);
+        mtx.vout.emplace_back(750000, p2mr_spk);
+        mtx.vout.emplace_back(249000, p2mr_spk);
+        mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(prof.sig_bytes, 0), leaf_bytes, {TAPROOT_LEAF_TAPSCRIPT}};
+
+        std::vector<CTxOut> spent{CTxOut{1000000, p2mr_spk}};
+        PrecomputedTransactionData txdata;
+        txdata.Init(mtx, std::vector<CTxOut>{spent});
+        BOOST_REQUIRE(txdata.m_bip341_taproot_ready);
+
+        ScriptExecutionData execdata;
+        execdata.m_annex_present = false;
+        execdata.m_annex_init = true;
+        execdata.m_tapleaf_hash = tapleaf_hash;
+        execdata.m_tapleaf_hash_init = true;
+        execdata.m_codeseparator_pos = 0xFFFFFFFFUL;
+        execdata.m_codeseparator_pos_init = true;
+
+        // 1. Valid SIGHASH_DEFAULT spend directly through VerifyScript / OP_CHECKSIG_WOTSC.
+        uint256 sighash_def;
+        BOOST_REQUIRE(SignatureHashSchnorr(sighash_def, execdata, mtx, 0, SIGHASH_DEFAULT,
+                                           SigVersion::TAPSCRIPT, txdata, MissingDataBehavior::ASSERT_FAIL));
+        uint32_t ctr = 0;
+        const uint32_t max_ctr = (prof.ctr_bytes == 4) ? (1U << 25) : ((prof.ctr_bytes == 3) ? (1U << 24) : 65536U);
+        auto sig_def = wotsc::Sign(prof, sk_seed, pk_seed, sighash_def, max_ctr, &ctr);
+        BOOST_REQUIRE_MESSAGE(sig_def.has_value(), std::string("Signing failed for ") + prof.id);
+        BOOST_CHECK_EQUAL(sig_def->size(), prof.sig_bytes);
+
+        mtx.vin[0].scriptWitness.stack[0] = *sig_def;
+        const CTransaction tx_def{mtx};
+        BOOST_TEST_MESSAGE("Tagged profile " << prof.id << " (tag=0x" << std::hex << static_cast<int>(prof.tag)
+                           << std::dec << ", m=0): ctr=" << ctr
+                           << " weight=" << GetTransactionWeight(tx_def)
+                           << " WU vsize=" << GetVirtualTransactionSize(tx_def) << " vB");
+        BOOST_CHECK_EQUAL(GetTransactionWeight(tx_def), spec.expected_wu);
+        BOOST_CHECK_EQUAL(GetVirtualTransactionSize(tx_def), spec.expected_vb);
+
+        ScriptError serror = SCRIPT_ERR_UNKNOWN_ERROR;
+        TransactionSignatureChecker checker_def(&tx_def, 0, spent[0].nValue, txdata, MissingDataBehavior::ASSERT_FAIL);
+        BOOST_CHECK(VerifyScript(CScript(), p2mr_spk, &tx_def.vin[0].scriptWitness, flags, checker_def, &serror));
+        BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_OK);
+
+        // 2. Valid explicit SIGHASH_ALL (0x01) suffix spend (proves zero collision with 0x01/0x03/0x08 lengths).
+        uint256 sighash_all;
+        BOOST_REQUIRE(SignatureHashSchnorr(sighash_all, execdata, mtx, 0, SIGHASH_ALL,
+                                           SigVersion::TAPSCRIPT, txdata, MissingDataBehavior::ASSERT_FAIL));
+        auto sig_all = wotsc::Sign(prof, sk_seed, pk_seed, sighash_all, max_ctr);
+        BOOST_REQUIRE(sig_all.has_value());
+        sig_all->push_back(SIGHASH_ALL);
+        BOOST_CHECK_EQUAL(sig_all->size(), prof.sig_bytes + 1);
+
+        CMutableTransaction mtx_all = mtx;
+        mtx_all.vin[0].scriptWitness.stack[0] = *sig_all;
+        const CTransaction tx_all{mtx_all};
+        TransactionSignatureChecker checker_all(&tx_all, 0, spent[0].nValue, txdata, MissingDataBehavior::ASSERT_FAIL);
+        BOOST_CHECK(VerifyScript(CScript(), p2mr_spk, &tx_all.vin[0].scriptWitness, flags, checker_all, &serror));
+        BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_OK);
+
+        // 3. Negative tamper: 1-bit flip in signature body MUST fail with SCRIPT_ERR_WOTSC_SIG.
+        {
+            CMutableTransaction bad_mtx = mtx;
+            bad_mtx.vin[0].scriptWitness.stack[0].back() ^= 0x01;
+            const CTransaction bad_tx{bad_mtx};
+            serror = SCRIPT_ERR_OK;
+            TransactionSignatureChecker checker(&bad_tx, 0, spent[0].nValue, txdata, MissingDataBehavior::ASSERT_FAIL);
+            BOOST_CHECK(!VerifyScript(CScript(), p2mr_spk, &bad_tx.vin[0].scriptWitness, flags, checker, &serror));
+            BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_WOTSC_SIG);
+        }
+
+        // 4. Negative tamper: truncated signature MUST fail with SCRIPT_ERR_WOTSC_SIG_SIZE.
+        {
+            CMutableTransaction bad_mtx = mtx;
+            bad_mtx.vin[0].scriptWitness.stack[0].pop_back();
+            const CTransaction bad_tx{bad_mtx};
+            serror = SCRIPT_ERR_OK;
+            TransactionSignatureChecker checker(&bad_tx, 0, spent[0].nValue, txdata, MissingDataBehavior::ASSERT_FAIL);
+            BOOST_CHECK(!VerifyScript(CScript(), p2mr_spk, &bad_tx.vin[0].scriptWitness, flags, checker, &serror));
+            BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_WOTSC_SIG_SIZE);
+        }
+
+        // 5. Negative tamper: explicit 0x00 (SIGHASH_DEFAULT) suffix MUST fail with SCRIPT_ERR_WOTSC_SIG_HASHTYPE.
+        {
+            CMutableTransaction bad_mtx = mtx;
+            bad_mtx.vin[0].scriptWitness.stack[0].push_back(SIGHASH_DEFAULT);
+            const CTransaction bad_tx{bad_mtx};
+            serror = SCRIPT_ERR_OK;
+            TransactionSignatureChecker checker(&bad_tx, 0, spent[0].nValue, txdata, MissingDataBehavior::ASSERT_FAIL);
+            BOOST_CHECK(!VerifyScript(CScript(), p2mr_spk, &bad_tx.vin[0].scriptWitness, flags, checker, &serror));
+            BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_WOTSC_SIG_HASHTYPE);
+        }
+
+        // 6. Negative tamper: cross-profile tag mismatch MUST fail cleanly.
+        {
+            const auto wrong_pk = wotsc::MakeTaggedPubKey(spec.wrong_same_len_tag, pk32);
+            const CScript wrong_leaf = BuildWotsCLeafScript(wrong_pk);
+            const std::vector<unsigned char> wrong_leaf_bytes(wrong_leaf.begin(), wrong_leaf.end());
+            const uint256 wrong_root = ComputeTapleafHash(TAPROOT_LEAF_TAPSCRIPT, wrong_leaf_bytes);
+            const CScript wrong_spk = BuildP2MRScriptPubKey(wrong_root);
+
+            CMutableTransaction bad_mtx = mtx;
+            bad_mtx.vin[0].scriptWitness.stack = {*sig_def, wrong_leaf_bytes, {TAPROOT_LEAF_TAPSCRIPT}};
+            const CTransaction bad_tx{bad_mtx};
+            std::vector<CTxOut> wrong_spent{CTxOut{1000000, wrong_spk}};
+            PrecomputedTransactionData wrong_txdata;
+            wrong_txdata.Init(bad_tx, std::vector<CTxOut>{wrong_spent});
+            serror = SCRIPT_ERR_OK;
+            TransactionSignatureChecker checker(&bad_tx, 0, wrong_spent[0].nValue, wrong_txdata, MissingDataBehavior::ASSERT_FAIL);
+            BOOST_CHECK(!VerifyScript(CScript(), wrong_spk, &bad_tx.vin[0].scriptWitness, flags, checker, &serror));
+            const auto expected_wrong_len = wotsc::ExpectedRawSigSizeForTag(spec.wrong_same_len_tag);
+            BOOST_REQUIRE(expected_wrong_len.has_value());
+            if (*expected_wrong_len == sig_def->size()) {
+                BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_WOTSC_SIG);
+            } else {
+                BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_WOTSC_SIG_SIZE);
+            }
+        }
+    }
+
+    // 7. Unknown 33-byte profile tags (0x00, 0x09, 0xff) and 34-byte pubkey MUST fail with SCRIPT_ERR_PUBKEYTYPE.
+    const std::vector<std::vector<unsigned char>> bad_pubkeys = {
+        std::vector<unsigned char>(33, 0x00),
+        std::vector<unsigned char>(33, 0x09),
+        std::vector<unsigned char>(33, 0xff),
+        std::vector<unsigned char>(34, 0x05),
+    };
+    for (const auto& bad_pk : bad_pubkeys) {
+        const CScript bad_leaf = CScript() << bad_pk << OP_CHECKSIG_WOTSC;
+        const std::vector<unsigned char> bad_leaf_bytes(bad_leaf.begin(), bad_leaf.end());
+        const uint256 bad_root = ComputeTapleafHash(TAPROOT_LEAF_TAPSCRIPT, bad_leaf_bytes);
+        const CScript bad_spk = BuildP2MRScriptPubKey(bad_root);
+
+        CMutableTransaction bad_mtx;
+        bad_mtx.version = 2;
+        bad_mtx.vin.emplace_back(COutPoint{Txid::FromUint256(uint256::ONE), 0}, CScript{}, 0xfffffffdU);
+        bad_mtx.vout.emplace_back(999000, bad_spk);
+        bad_mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(196, 0x01), bad_leaf_bytes, {TAPROOT_LEAF_TAPSCRIPT}};
+        const CTransaction bad_tx{bad_mtx};
+        std::vector<CTxOut> bad_spent{CTxOut{1000000, bad_spk}};
+        PrecomputedTransactionData bad_txdata;
+        bad_txdata.Init(bad_tx, std::vector<CTxOut>{bad_spent});
+        ScriptError serror = SCRIPT_ERR_OK;
+        TransactionSignatureChecker checker(&bad_tx, 0, bad_spent[0].nValue, bad_txdata, MissingDataBehavior::ASSERT_FAIL);
+        BOOST_CHECK(!VerifyScript(CScript(), bad_spk, &bad_tx.vin[0].scriptWitness, flags, checker, &serror));
+        BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_PUBKEYTYPE);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(p2mr_wotsc_verify_benchmark)
 {
     UniValue root;
@@ -536,15 +720,18 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_verify_benchmark)
     for (const auto* prof : extra_profiles) {
         const auto pk = wotsc::Keygen(*prof, sk_seed, pk_seed);
         uint32_t ctr = 0;
-        const uint32_t max_ctr = (prof->ctr_bytes == 2) ? 65536U : (1U << 24);
+        const uint32_t max_ctr = (prof->ctr_bytes == 4) ? (1U << 25) : ((prof->ctr_bytes == 3) ? (1U << 24) : 65536U);
         auto sig = wotsc::Sign(*prof, sk_seed, pk_seed, bench_msg, max_ctr, &ctr);
         BOOST_REQUIRE_MESSAGE(sig.has_value(), std::string("Signing failed for ") + prof->id);
         BOOST_CHECK_EQUAL(sig->size(), prof->sig_bytes);
-        // Verify positive and 1-bit tamper negative for every extra profile.
+        // Verify positive and 1-bit tamper negative through both VerifyProfile and tagged VerifySignature.
         BOOST_REQUIRE(wotsc::VerifyProfile(*prof, *sig, pk, bench_msg));
+        const auto tagged_pk = wotsc::MakeTaggedPubKey(prof->tag, pk);
+        BOOST_REQUIRE(wotsc::VerifySignature(*sig, tagged_pk, bench_msg));
         auto bad_sig = *sig;
         bad_sig.back() ^= 0x01;
         BOOST_CHECK(!wotsc::VerifyProfile(*prof, bad_sig, pk, bench_msg));
+        BOOST_CHECK(!wotsc::VerifySignature(bad_sig, tagged_pk, bench_msg));
         cases.push_back({prof->id, prof->verif_ops, prof, *sig,
                          std::vector<unsigned char>(pk.begin(), pk.end()), bench_msg});
     }

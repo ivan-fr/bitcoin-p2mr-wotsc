@@ -6,15 +6,19 @@
 
 Exercises real funding, mempool acceptance, mining, exact weight/vsize verification,
 and rejection of tampered witnesses on a live bitcoind -regtest node across all
-five certified post-quantum profiles:
-  - 196 B WOTS+C (m=0 and m=1)
-  - 211 B hybrid WOTS+C (m=1)
-  - 243 B strict-antichain WOTS+C (m=1)
-  - 259 B fast-verify WOTS+C (m=0 and m=1, 1,493 SHA-256 verify ops)
-  - 325 B stateful XMSS-WOTS+C (q=256, h=8, m=1)
+eight certified post-quantum profiles (10 confirmed regtest spends):
+  - 0x01: 196 B WOTS+C (32 B untagged pk, m=0 and m=1)
+  - 0x02: 211 B hybrid WOTS+C (32 B untagged pk, m=1)
+  - 0x03: 243 B strict-antichain WOTS+C (32 B untagged pk, m=1)
+  - 0x08: 259 B fast-verify WOTS+C (32 B untagged pk, m=0 and m=1, 1,493 SHA-256 verify ops)
+  - 0x04: 325 B stateful XMSS-WOTS+C (32 B untagged pk, q=256, h=8, m=1)
+  - 0x05: 196 B near-optimal WOTS+C (33 B tagged pk, 4,463 SHA-256 ops, m=0)
+  - 0x06: 243 B fast-verify hybrid WOTS+C (33 B tagged pk, 1,592 SHA-256 ops, m=0)
+  - 0x07: 258 B low-grinding fast-verify WOTS+C (33 B tagged pk, 1,804 SHA-256 ops, m=0)
 """
 
 import hashlib
+import math
 import struct
 
 from test_framework.messages import (
@@ -69,12 +73,40 @@ PROFILES = {
         "sig_bytes": 243,
     },
     "wotsc_128_fast_259B_g12": {
+        "tag": 0x08,
         "radices": [256] * 16,
         "xof_bits": 128,
         "b_z": 0,
         "target_sum": 2589,
         "ctr_bytes": 3,
         "sig_bytes": 259,
+    },
+    "wotsc_128_opt_196B_g20": {
+        "tag": 0x05,
+        "radices": [1626] * 6 + [1625] * 6,
+        "xof_bits": 129,
+        "b_z": 0,
+        "target_sum": 15033,
+        "ctr_bytes": 4,
+        "sig_bytes": 196,
+    },
+    "wotsc_128_fast_243B_g16": {
+        "tag": 0x06,
+        "radices": [371] * 8 + [370] * 7,
+        "xof_bits": 129,
+        "b_z": 0,
+        "target_sum": 3953,
+        "ctr_bytes": 3,
+        "sig_bytes": 243,
+    },
+    "wotsc_128_fast_258B_g10": {
+        "tag": 0x07,
+        "radices": [256] * 16,
+        "xof_bits": 128,
+        "b_z": 0,
+        "target_sum": 2278,
+        "ctr_bytes": 2,
+        "sig_bytes": 258,
     },
 }
 
@@ -105,16 +137,18 @@ def decode_digest_xof(profile: dict, pk_seed: bytes, msg32: bytes, ctr: int):
     total_bits = xof_b + b_z
     radices = profile["radices"]
     target_sum = profile["target_sum"]
+    w_prod = math.prod(radices)
 
     h = hashlib.sha256(b"WOTSC_MSG" + pk_seed + msg32 + struct.pack(">IB", ctr, 0)).digest()
     raw = int.from_bytes(h, "big") & ((1 << total_bits) - 1)
     if (raw >> xof_b) != 0:
         return None
+    if raw >= w_prod:
+        return None
     digits = []
     s = 0
     for w in radices:
-        d = raw % w
-        raw //= w
+        raw, d = divmod(raw, w)
         digits.append(d)
         s += d
     if raw != 0 or s != target_sum:
@@ -130,16 +164,31 @@ def wotsc_keygen(profile: dict, sk_seed: bytes, pk_seed: bytes) -> bytes:
     return pk_seed + compress_pk(pk_seed, tips)
 
 
-def wotsc_sign(profile: dict, sk_seed: bytes, pk_seed: bytes, msg32: bytes, max_ctr: int = 1 << 24) -> bytes:
+def wotsc_sign(profile: dict, sk_seed: bytes, pk_seed: bytes, msg32: bytes, max_ctr: int | None = None) -> bytes:
     xof_b = profile["xof_bits"]
     b_z = profile["b_z"]
     total_bits = xof_b + b_z
     mask_total = (1 << total_bits) - 1
     radices = profile["radices"]
-    shifts = [w.bit_length() - 1 for w in radices]
-    masks = [w - 1 for w in radices]
     target_sum = profile["target_sum"]
     ctr_bytes = profile["ctr_bytes"]
+    if max_ctr is None:
+        max_ctr = 1 << 25 if ctr_bytes == 4 else (1 << (8 * ctr_bytes))
+    else:
+        max_ctr = min(max_ctr, 1 << (8 * ctr_bytes))
+
+    w_prod = math.prod(radices)
+    is_pow2 = all((w & (w - 1)) == 0 for w in radices)
+    shifts = [w.bit_length() - 1 for w in radices]
+    masks = [w - 1 for w in radices]
+
+    # Split non-power-of-two radices into two <=64-bit chunks with early-exit sum bound.
+    half = len(radices) // 2
+    lo_radices = radices[:half]
+    hi_radices = radices[half:]
+    lo_split = math.prod(lo_radices)
+    hi_max_sum = sum(w - 1 for w in hi_radices)
+    lo_min_sum = target_sum - hi_max_sum
 
     base_hash = hashlib.sha256(b"WOTSC_MSG" + pk_seed + msg32)
     pack_ctr = struct.Struct(">IB").pack
@@ -150,22 +199,40 @@ def wotsc_sign(profile: dict, sk_seed: bytes, pk_seed: bytes, msg32: bytes, max_
         raw = int.from_bytes(h_obj.digest(), "big") & mask_total
         if (raw >> xof_b) != 0:
             continue
-        rem = raw
-        s = 0
-        for m, sh in zip(masks, shifts):
-            s += rem & m
-            rem >>= sh
-        if s == target_sum:
-            digits = decode_digest_xof(profile, pk_seed, msg32, ctr)
-            assert digits is not None
-            chains = []
-            for i, d in enumerate(digits):
-                sk_i = derive_sk(sk_seed, pk_seed, i)
-                chains.append(chain_iter(pk_seed, i, 0, d, sk_i))
-            ctr_be = ctr.to_bytes(4, "big")[4 - ctr_bytes:]
-            sig = ctr_be + b"".join(chains)
-            assert len(sig) == profile["sig_bytes"]
-            return sig
+        if is_pow2:
+            rem = raw
+            s = 0
+            for m, sh in zip(masks, shifts):
+                s += rem & m
+                rem >>= sh
+            if s != target_sum:
+                continue
+        else:
+            if raw >= w_prod:
+                continue
+            hi, lo = divmod(raw, lo_split)
+            s = 0
+            for w in lo_radices:
+                lo, d = divmod(lo, w)
+                s += d
+            if s < lo_min_sum or s > target_sum:
+                continue
+            for w in hi_radices:
+                hi, d = divmod(hi, w)
+                s += d
+            if s != target_sum:
+                continue
+
+        digits = decode_digest_xof(profile, pk_seed, msg32, ctr)
+        assert digits is not None
+        chains = []
+        for i, d in enumerate(digits):
+            sk_i = derive_sk(sk_seed, pk_seed, i)
+            chains.append(chain_iter(pk_seed, i, 0, d, sk_i))
+        ctr_be = ctr.to_bytes(4, "big")[4 - ctr_bytes:]
+        sig = ctr_be + b"".join(chains)
+        assert len(sig) == profile["sig_bytes"]
+        return sig
     raise RuntimeError("WOTS+C counter search exhausted")
 
 
@@ -219,8 +286,8 @@ def xmss_sign_leaf(master_sk: bytes, pk_seed: bytes, leaf_idx: int, auth_path: l
     return sig
 
 
-def build_p2mr_output(pubkey32: bytes, sibling_hash: bytes | None = None):
-    leaf_script = CScript([pubkey32, OP_CHECKSIG_WOTSC])
+def build_p2mr_output(pubkey: bytes, sibling_hash: bytes | None = None):
+    leaf_script = CScript([pubkey, OP_CHECKSIG_WOTSC])
     tapleaf = TaggedHash("TapLeaf", bytes([LEAF_VERSION_TAPSCRIPT]) + ser_string(bytes(leaf_script)))
     if sibling_hash is None:
         root = tapleaf
@@ -256,29 +323,36 @@ class P2MRWotsCTest(BitcoinTestFramework):
         sib_hash = hashlib.sha256(b"p2mr_recovery_sibling_leaf").digest()
 
         test_cases = [
-            ("wotsc_128_196B_g20", 0, 785, 197),
-            ("wotsc_128_196B_g20", 1, 817, 205),
-            ("wotsc_128_211B_g12", 1, 832, 208),
-            ("wotsc_128_strict_243B_g12", 1, 864, 216),
-            ("wotsc_128_fast_259B_g12", 0, 850, 213),
-            ("wotsc_128_fast_259B_g12", 1, 882, 221),
-            ("xmss_wotsc_128_q256_325B", 1, 948, 237),
+            # (profile_name, use_tagged_pk, depth, expected_wu, expected_vb)
+            ("wotsc_128_196B_g20", False, 0, 785, 197),
+            ("wotsc_128_196B_g20", False, 1, 817, 205),
+            ("wotsc_128_211B_g12", False, 1, 832, 208),
+            ("wotsc_128_strict_243B_g12", False, 1, 864, 216),
+            ("wotsc_128_fast_259B_g12", False, 0, 850, 213),
+            ("wotsc_128_fast_259B_g12", False, 1, 882, 221),
+            ("xmss_wotsc_128_q256_325B", False, 1, 948, 237),
+            ("wotsc_128_opt_196B_g20", True, 0, 786, 197),
+            ("wotsc_128_fast_243B_g16", True, 0, 833, 209),
+            ("wotsc_128_fast_258B_g10", True, 0, 850, 213),
         ]
 
-        for idx, (profile_name, depth, expected_wu, expected_vb) in enumerate(test_cases):
-            self.log.info(f"=== Testing {profile_name} (m={depth}) ===")
+        for idx, (profile_name, use_tagged_pk, depth, expected_wu, expected_vb) in enumerate(test_cases):
+            mode_label = "33B tagged pk" if use_tagged_pk else "32B untagged pk"
+            self.log.info(f"=== Testing {profile_name} ({mode_label}, m={depth}) ===")
             sk_seed = hashlib.sha256(f"sk_{profile_name}_{depth}_{idx}".encode()).digest()[:16]
             pk_seed = hashlib.sha256(f"pk_{profile_name}_{depth}_{idx}".encode()).digest()[:16]
 
             if profile_name == "xmss_wotsc_128_q256_325B":
                 leaf_idx = 42
-                pubkey32, auth_path = xmss_build_for_leaf(sk_seed, pk_seed, leaf_idx)
+                pubkey, auth_path = xmss_build_for_leaf(sk_seed, pk_seed, leaf_idx)
             else:
-                pubkey32 = wotsc_keygen(PROFILES[profile_name], sk_seed, pk_seed)
+                prof = PROFILES[profile_name]
+                pubkey32 = wotsc_keygen(prof, sk_seed, pk_seed)
+                pubkey = bytes([prof["tag"]]) + pubkey32 if use_tagged_pk else pubkey32
                 auth_path = None
 
             p2mr_spk, leaf_script, control_block, _ = build_p2mr_output(
-                pubkey32, sibling_hash=sib_hash if depth == 1 else None
+                pubkey, sibling_hash=sib_hash if depth == 1 else None
             )
 
             # 1. Fund the BIP-360 P2MR (OP_2 <32B root>) output and confirm it in a block.
@@ -319,7 +393,7 @@ class P2MRWotsCTest(BitcoinTestFramework):
 
             # 3a. Mutated signature counter/prefix byte -> rejected
             bad_sig_ctr = bytearray(sig)
-            bad_sig_ctr[2] ^= 0x01
+            bad_sig_ctr[1] ^= 0x01
             assert_raises_rpc_error(-26, "Invalid WOTS+C signature",
                                     node.sendrawtransaction, make_tx_hex([bytes(bad_sig_ctr), bytes(leaf_script), control_block]))
 
@@ -333,20 +407,24 @@ class P2MRWotsCTest(BitcoinTestFramework):
             assert_raises_rpc_error(-26, "Invalid WOTS+C signature size",
                                     node.sendrawtransaction, make_tx_hex([sig[:-1], bytes(leaf_script), control_block]))
 
-            # 3d. Non-zero parity bit in P2MR control block -> rejected
+            # 3d. Explicit 0x00 (SIGHASH_DEFAULT) suffix -> rejected
+            assert_raises_rpc_error(-26, "Invalid WOTS+C signature hash type",
+                                    node.sendrawtransaction, make_tx_hex([sig + b"\x00", bytes(leaf_script), control_block]))
+
+            # 3e. Non-zero parity bit in P2MR control block -> rejected
             bad_ctrl_parity = bytearray(control_block)
             bad_ctrl_parity[0] |= 0x01
             assert_raises_rpc_error(-26, "Witness program hash mismatch",
                                     node.sendrawtransaction, make_tx_hex([sig, bytes(leaf_script), bytes(bad_ctrl_parity)]))
 
-            # 3e. Mutated Merkle sibling in control block (for m=1) -> rejected
+            # 3f. Mutated Merkle sibling in control block (for m=1) -> rejected
             if depth == 1:
                 bad_ctrl_sib = bytearray(control_block)
                 bad_ctrl_sib[5] ^= 0x80
                 assert_raises_rpc_error(-26, "Witness program hash mismatch",
                                         node.sendrawtransaction, make_tx_hex([sig, bytes(leaf_script), bytes(bad_ctrl_sib)]))
 
-            # 3f. Key-path spend attempt (single stack item) -> rejected
+            # 3g. Key-path spend attempt (single stack item) -> rejected
             assert_raises_rpc_error(-26, None,
                                     node.sendrawtransaction, make_tx_hex([sig]))
 
@@ -366,11 +444,11 @@ class P2MRWotsCTest(BitcoinTestFramework):
             confirmed = node.getrawtransaction(spend_txid, True, block_hash)
             assert_equal(confirmed["confirmations"], 1)
             self.log.info(
-                f"  PASS {profile_name} (m={depth}): txid={spend_txid[:16]}... "
-                f"sig={len(sig)} B weight={decoded['weight']} WU vsize={decoded['vsize']} vB (confirmed!)"
+                f"  PASS {profile_name} ({mode_label}, m={depth}): txid={spend_txid[:16]}... "
+                f"pk={len(pubkey)} B sig={len(sig)} B weight={decoded['weight']} WU vsize={decoded['vsize']} vB (confirmed!)"
             )
 
-        self.log.info("ALL BIP-360 P2MR + OP_CHECKSIG_WOTSC regtest functional tests PASSED!")
+        self.log.info("ALL 10 BIP-360 P2MR + OP_CHECKSIG_WOTSC regtest functional tests PASSED!")
 
 
 if __name__ == "__main__":
