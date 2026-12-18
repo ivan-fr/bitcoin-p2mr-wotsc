@@ -51,6 +51,7 @@ add_library(bitcoinkernel
   ../script/interpreter.cpp
   ../script/script.cpp
   ../script/script_error.cpp
+  ../script/wotsc.cpp
   ../script/sigcache.cpp
   ../script/solver.cpp
   ../signet.cpp

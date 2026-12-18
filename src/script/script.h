@@ -209,6 +209,9 @@ enum opcodetype
     // Opcode added by BIP 342 (Tapscript)
     OP_CHECKSIGADD = 0xba,
 
+    // Experimental post-quantum WOTS+C / XMSS-WOTS+C opcode (Tapscript OP_SUCCESS188)
+    OP_CHECKSIG_WOTSC = 0xbc,
+
     OP_INVALIDOPCODE = 0xff,
 };
 

@@ -1,0 +1,457 @@
+{
+  "schema_version": "1.4.0",
+  "description": "Deterministic end-to-end Bitcoin Core BIP-360 P2MR (OP_2 bc1z) transaction, BIP-341 TapSighash, and OP_CHECKSIG_WOTSC (0xbc) witness test vectors verified identically across Rust, C99, and Python",
+  "op_checksig_wotsc_hex": "bc",
+  "tapscript_leaf_version_hex": "c0",
+  "positive_vectors": [
+    {
+      "name": "P2MR_WOTSC_196B_m0_SingleLeaf",
+      "profile_id": "wotsc_128_196B_g20",
+      "merkle_depth": 0,
+      "n_bytes": 16,
+      "radices": [
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024
+      ],
+      "b_z": 8,
+      "target_sum": 7135,
+      "ctr_bytes": 4,
+      "ctr": 2137309,
+      "digits": [
+        435,
+        993,
+        12,
+        349,
+        933,
+        910,
+        1010,
+        948,
+        685,
+        355,
+        241,
+        264
+      ],
+      "pk_seed_hex": "e8653f0ed2dd9c1df688de9555ec254c",
+      "pk_root_hex": "90f1fb3faad794844aa1a29c18d241ff",
+      "leaf_version": 192,
+      "leaf_script_hex": "20e8653f0ed2dd9c1df688de9555ec254c90f1fb3faad794844aa1a29c18d241ffbc",
+      "tapleaf_hash_hex": "490d8230a059ff7217a369cb32753c6e4b0e23ba1f4bc4cb356ba200e0a73ed2",
+      "control_block_hex": "c0",
+      "p2mr_root_hex": "490d8230a059ff7217a369cb32753c6e4b0e23ba1f4bc4cb356ba200e0a73ed2",
+      "p2mr_script_pubkey_hex": "5220490d8230a059ff7217a369cb32753c6e4b0e23ba1f4bc4cb356ba200e0a73ed2",
+      "p2mr_bech32m_address": "bc1zfyxcyv9qt8lhy9ard89nyafude9suga6ra9ufje4dw3qpc988mfq276eax",
+      "tx": {
+        "version": 2,
+        "locktime": 880000,
+        "prev_txid_le_hex": "1f24dbc5d335679ba2c3560ac329ffaaa1799d84d760591500b194fb9f5d9797",
+        "prev_vout": 0,
+        "sequence": 4294967293,
+        "spent_value_sats": 1000000,
+        "outputs": [
+          {
+            "value_sats": 750000,
+            "script_pubkey_hex": "52209d712479f8faa8143a6e260e555b512c9a2f05761e6066d995cd36a892870a37"
+          },
+          {
+            "value_sats": 249000,
+            "script_pubkey_hex": "5220d301071a2a8d6c785b419520f179c1eaf385a5878663657673538df8ec482fb6"
+          }
+        ],
+        "non_witness_tx_hex": "02000000011f24dbc5d335679ba2c3560ac329ffaaa1799d84d760591500b194fb9f5d97970000000000fdffffff02b0710b00000000002252209d712479f8faa8143a6e260e555b512c9a2f05761e6066d995cd36a892870a37a8cc030000000000225220d301071a2a8d6c785b419520f179c1eaf385a5878663657673538df8ec482fb6806d0d00"
+      },
+      "tap_sighash_hex": "92ceb0dddb831c29f0dbfc11db962e2ca6ac4336825e2f261718ce7f202e394b",
+      "signature_hex": "00209cdd28adf9715062fd22c467b844e88b89f86960d1e99f8a3f6023b26a84a2d59da785b6d3dde7bf2542b4d43973cda0e658e2e827423e70a40873532d5f41e29a879b49d7d96f7e7e789b5609910801455dcd764cc47dd721c123a1d550ffa95565ba4719b891d359020c35eb6e878a041bf8aa849454dcf757ee32499d5d34e2d7ea418352c360278bfcdbf3fdadcbe869f633902059eabe9a2f0c30bd56f511c59e54e1f951f14afcfe74ffdcc7dd06f1e04fad9e9fbb5a152007c9bc3e51c642",
+      "sig_bytes": 196,
+      "non_witness_bytes": 137,
+      "witness_bytes": 237,
+      "weight_wu": 785,
+      "vbytes": 197
+    },
+    {
+      "name": "P2MR_WOTSC_196B_m1_TwoLeaf",
+      "profile_id": "wotsc_128_196B_g20",
+      "merkle_depth": 1,
+      "n_bytes": 16,
+      "radices": [
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024
+      ],
+      "b_z": 8,
+      "target_sum": 7135,
+      "ctr_bytes": 4,
+      "ctr": 366145,
+      "digits": [
+        1012,
+        210,
+        509,
+        554,
+        717,
+        758,
+        944,
+        212,
+        266,
+        787,
+        905,
+        261
+      ],
+      "pk_seed_hex": "4f8db06ff27e81e2a4016a3cd6cfa26e",
+      "pk_root_hex": "98983ba0d6e8e6304f07ef81c7708239",
+      "leaf_version": 192,
+      "leaf_script_hex": "204f8db06ff27e81e2a4016a3cd6cfa26e98983ba0d6e8e6304f07ef81c7708239bc",
+      "tapleaf_hash_hex": "1263b9e0d671ca1193dc1910435203122974f98f4fb6ae925bcfbde7ca21af56",
+      "sibling_hash_hex": "5b80f4a6c9ca31d7d1f37265770b1469bb2e41ec34cf72605f49fc481ba9703f",
+      "control_block_hex": "c05b80f4a6c9ca31d7d1f37265770b1469bb2e41ec34cf72605f49fc481ba9703f",
+      "p2mr_root_hex": "d2fac493bb7e2e04022132b29b4552c16c97cd9005d839ba0a8720114b7558dd",
+      "p2mr_script_pubkey_hex": "5220d2fac493bb7e2e04022132b29b4552c16c97cd9005d839ba0a8720114b7558dd",
+      "p2mr_bech32m_address": "bc1z6tavfyam0chqgq3px2efk32jc9kf0nvsqhvrnws2suspzjm4trws79gfwr",
+      "tx": {
+        "version": 2,
+        "locktime": 880000,
+        "prev_txid_le_hex": "a9c6e54fe341aa3b7e85373cf8378923fb943092c4b0f05040202651a27cdec2",
+        "prev_vout": 1,
+        "sequence": 4294967293,
+        "spent_value_sats": 2500000,
+        "outputs": [
+          {
+            "value_sats": 1500000,
+            "script_pubkey_hex": "52209d712479f8faa8143a6e260e555b512c9a2f05761e6066d995cd36a892870a37"
+          },
+          {
+            "value_sats": 998500,
+            "script_pubkey_hex": "5220d301071a2a8d6c785b419520f179c1eaf385a5878663657673538df8ec482fb6"
+          }
+        ],
+        "non_witness_tx_hex": "0200000001a9c6e54fe341aa3b7e85373cf8378923fb943092c4b0f05040202651a27cdec20100000000fdffffff0260e31600000000002252209d712479f8faa8143a6e260e555b512c9a2f05761e6066d995cd36a892870a37643c0f0000000000225220d301071a2a8d6c785b419520f179c1eaf385a5878663657673538df8ec482fb6806d0d00"
+      },
+      "tap_sighash_hex": "92b5c8419d4d9b0b88f3804f9c94f3ceb4af276ada398329b9bb580e33e1de2c",
+      "signature_hex": "00059641130408c868ec70a711defbf0c9c1ed2fb5d8529cc2b8f6c64d1404454a0a5024947f4d95954ef9ed47ae78e576585b32fa24e754e712c7bcd3a28c07f43cb463dae06900bfc505d87a7a222872d195f1ef601ea1962b695c24ee079850122e5182bc76b7113271fd852455a63628d97971afff7778838584e00f3b28620db5f32a9f4882541fe42880d5d82496d9fa2b8bce2eddce1fa4691a4360cce801253add334240e789e63624871a568a375bd46ef8cc116118e1a7a390ed78443a2419",
+      "sig_bytes": 196,
+      "non_witness_bytes": 137,
+      "witness_bytes": 269,
+      "weight_wu": 817,
+      "vbytes": 205
+    },
+    {
+      "name": "P2MR_WOTSC_211B_m1_TwoLeaf",
+      "profile_id": "wotsc_128_211B_g12",
+      "merkle_depth": 1,
+      "n_bytes": 16,
+      "radices": [
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        512,
+        512
+      ],
+      "b_z": 0,
+      "target_sum": 7136,
+      "ctr_bytes": 3,
+      "ctr": 8229,
+      "digits": [
+        469,
+        447,
+        409,
+        541,
+        954,
+        553,
+        178,
+        922,
+        769,
+        728,
+        885,
+        209,
+        72
+      ],
+      "pk_seed_hex": "5d5a1eeef7870dc8af1f0b13d90cf20a",
+      "pk_root_hex": "e45f39583a7ce770f30e750c2d1044a3",
+      "leaf_version": 192,
+      "leaf_script_hex": "205d5a1eeef7870dc8af1f0b13d90cf20ae45f39583a7ce770f30e750c2d1044a3bc",
+      "tapleaf_hash_hex": "625e77bae83350cc39cce799b48287a91b191d4ccb3256e9d33bf57a1c8ecc41",
+      "sibling_hash_hex": "5b80f4a6c9ca31d7d1f37265770b1469bb2e41ec34cf72605f49fc481ba9703f",
+      "control_block_hex": "c05b80f4a6c9ca31d7d1f37265770b1469bb2e41ec34cf72605f49fc481ba9703f",
+      "p2mr_root_hex": "8bbf3718d4e307b0feef129c17d34be2e2b25537258f571d25de1426d7dfd75a",
+      "p2mr_script_pubkey_hex": "52208bbf3718d4e307b0feef129c17d34be2e2b25537258f571d25de1426d7dfd75a",
+      "p2mr_bech32m_address": "bc1z3wlnwxx5uvrmplh0z2wp056tut3ty4fhyk84w8f9mc2zd47l6adqdswvqv",
+      "tx": {
+        "version": 2,
+        "locktime": 880000,
+        "prev_txid_le_hex": "4bcc56c6d8bb7dd58189ab82b3c5899eed3e9973ccfafbe928205b9fbe55b90b",
+        "prev_vout": 0,
+        "sequence": 4294967293,
+        "spent_value_sats": 5000000,
+        "outputs": [
+          {
+            "value_sats": 3000000,
+            "script_pubkey_hex": "52209d712479f8faa8143a6e260e555b512c9a2f05761e6066d995cd36a892870a37"
+          },
+          {
+            "value_sats": 1998000,
+            "script_pubkey_hex": "5220d301071a2a8d6c785b419520f179c1eaf385a5878663657673538df8ec482fb6"
+          }
+        ],
+        "non_witness_tx_hex": "02000000014bcc56c6d8bb7dd58189ab82b3c5899eed3e9973ccfafbe928205b9fbe55b90b0000000000fdffffff02c0c62d00000000002252209d712479f8faa8143a6e260e555b512c9a2f05761e6066d995cd36a892870a37b07c1e0000000000225220d301071a2a8d6c785b419520f179c1eaf385a5878663657673538df8ec482fb6806d0d00"
+      },
+      "tap_sighash_hex": "a0383f85579ddd8012e421f035f2d62fc9d67fdfd152727fa42610f377c47dee",
+      "signature_hex": "002025bd2c3042e57d7bbe1fc19ef347b09522c3aa0d52f18cff74eb3bf19c4e56dbf2741c082c9fd9f747d9da716a48424ed569e9378444a4754107fd24ad504c5f82fdfdff963e490339727c72e6e6ca463be556622f35ada73d76aad517fcea1e629bd898cdebe187e42334b9012d971fc6057e24cf622929c31b77a65eb447fc9cada2cbb1178eb50aefe02bc187a745a56ab7723a5f8c4d7332e6a0ceaefb0eb1b591ad85c6891f38b086afdf7b93458c9b13309a7b2730d4c8a6f98592cd46df440ea142f11ef339dcae9fdefb3faf1c",
+      "sig_bytes": 211,
+      "non_witness_bytes": 137,
+      "witness_bytes": 284,
+      "weight_wu": 832,
+      "vbytes": 208
+    },
+    {
+      "name": "P2MR_WOTSC_243B_StrictAntichain_m1",
+      "profile_id": "wotsc_128_strict_243B_g12",
+      "merkle_depth": 1,
+      "n_bytes": 16,
+      "radices": [
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        512,
+        512,
+        512,
+        512,
+        512,
+        512,
+        512,
+        512,
+        512,
+        512
+      ],
+      "b_z": 0,
+      "target_sum": 6084,
+      "ctr_bytes": 3,
+      "ctr": 13592,
+      "digits": [
+        924,
+        594,
+        206,
+        956,
+        906,
+        25,
+        219,
+        498,
+        91,
+        381,
+        138,
+        482,
+        94,
+        182,
+        388
+      ],
+      "pk_seed_hex": "37d352571a98f08da27447126ab3d050",
+      "pk_root_hex": "6041de1222773788014e78aa11b5ad77",
+      "leaf_version": 192,
+      "leaf_script_hex": "2037d352571a98f08da27447126ab3d0506041de1222773788014e78aa11b5ad77bc",
+      "tapleaf_hash_hex": "0d31778cca3520c5bb1e5cd1bd0046667e0f236bee4b3b238416dc452bf7f96e",
+      "sibling_hash_hex": "5b80f4a6c9ca31d7d1f37265770b1469bb2e41ec34cf72605f49fc481ba9703f",
+      "control_block_hex": "c05b80f4a6c9ca31d7d1f37265770b1469bb2e41ec34cf72605f49fc481ba9703f",
+      "p2mr_root_hex": "1892959c1884d00a675940f7874efc092b39ef2a4ace0e2ee4b711e86cf82af5",
+      "p2mr_script_pubkey_hex": "52201892959c1884d00a675940f7874efc092b39ef2a4ace0e2ee4b711e86cf82af5",
+      "p2mr_bech32m_address": "bc1zrzfft8qcsngq5e6egrmcwnhupy4nnme2ft8quthykug7sm8c9t6s4af07l",
+      "tx": {
+        "version": 2,
+        "locktime": 880000,
+        "prev_txid_le_hex": "8bb8540bb3fad0484c0175f77cc94ad4b0f50a0658675220b0b31225a8a5bc45",
+        "prev_vout": 2,
+        "sequence": 4294967293,
+        "spent_value_sats": 10000000,
+        "outputs": [
+          {
+            "value_sats": 6000000,
+            "script_pubkey_hex": "52209d712479f8faa8143a6e260e555b512c9a2f05761e6066d995cd36a892870a37"
+          },
+          {
+            "value_sats": 3997500,
+            "script_pubkey_hex": "5220d301071a2a8d6c785b419520f179c1eaf385a5878663657673538df8ec482fb6"
+          }
+        ],
+        "non_witness_tx_hex": "02000000018bb8540bb3fad0484c0175f77cc94ad4b0f50a0658675220b0b31225a8a5bc450200000000fdffffff02808d5b00000000002252209d712479f8faa8143a6e260e555b512c9a2f05761e6066d995cd36a892870a373cff3c0000000000225220d301071a2a8d6c785b419520f179c1eaf385a5878663657673538df8ec482fb6806d0d00"
+      },
+      "tap_sighash_hex": "7824eb1c98716ab912a03e9e4c625c59b53c4d0cd6fec333223065ef834d0246",
+      "signature_hex": "0035185ba655c640c733c039daf0bef60eebd984e16d9b52788283ff87259d9ee5ac95c7ce3b935cac44ad1da3b80802be13fff58669afa7c8caa447c3f6d85f999281aea7bbc5d93cb7e9b4ba49105f90f4a087dd47d597ce82af54def4cf1d0d8fd64bca048cea3a829c0b21ea52eb9439a34203110557f7265d73cfe294a4ed9215ae4f48684dba3de16a3b164dcdc3b16e21a217f8c0462815324ccf4f0141a34ee538da2d2d0ec5d5c0059340392046d893dc10a9ac47428ec98ca97119257a9f8c65e69f7ae008dd209dcdf65cf32187703d7069ffed576954c72b342560506a9c77467e325d063f8ae9925686ee8e30",
+      "sig_bytes": 243,
+      "non_witness_bytes": 137,
+      "witness_bytes": 316,
+      "weight_wu": 864,
+      "vbytes": 216
+    },
+    {
+      "name": "P2MR_XMSS_WOTSC_325B_q256_m1",
+      "profile_id": "xmss_wotsc_128_q256_325B",
+      "merkle_depth": 1,
+      "xmss_height": 8,
+      "xmss_leaf_index": 42,
+      "n_bytes": 16,
+      "radices": [
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024,
+        1024
+      ],
+      "b_z": 8,
+      "target_sum": 7135,
+      "ctr_bytes": 4,
+      "ctr": 315033,
+      "digits": [
+        696,
+        967,
+        588,
+        243,
+        651,
+        68,
+        745,
+        547,
+        852,
+        341,
+        753,
+        684
+      ],
+      "pk_seed_hex": "510e49288b013d5f241c035907d6a9a7",
+      "pk_root_hex": "a746d80b8e730bf917a7d4c70b0ca3aa",
+      "leaf_version": 192,
+      "leaf_script_hex": "20510e49288b013d5f241c035907d6a9a7a746d80b8e730bf917a7d4c70b0ca3aabc",
+      "tapleaf_hash_hex": "0d76a3dad8a90871967e47f26f2a2361b381a295675ddbff7c89e0626a909e95",
+      "sibling_hash_hex": "5b80f4a6c9ca31d7d1f37265770b1469bb2e41ec34cf72605f49fc481ba9703f",
+      "control_block_hex": "c05b80f4a6c9ca31d7d1f37265770b1469bb2e41ec34cf72605f49fc481ba9703f",
+      "p2mr_root_hex": "11c5446673fc06c5f2e552e643421a41f279ae995f3fa74da4205ad7c5be6188",
+      "p2mr_script_pubkey_hex": "522011c5446673fc06c5f2e552e643421a41f279ae995f3fa74da4205ad7c5be6188",
+      "p2mr_bech32m_address": "bc1zz8z5gennlsrvtuh92tnyxss6g8e8nt5etul6wndyypdd03d7vxyq3ywtq5",
+      "tx": {
+        "version": 2,
+        "locktime": 880000,
+        "prev_txid_le_hex": "e100578e89cedc6968f4fd50fc51206e8bb2f2ec670d178013f73aa71b4e6405",
+        "prev_vout": 0,
+        "sequence": 4294967293,
+        "spent_value_sats": 21000000,
+        "outputs": [
+          {
+            "value_sats": 15000000,
+            "script_pubkey_hex": "52209d712479f8faa8143a6e260e555b512c9a2f05761e6066d995cd36a892870a37"
+          },
+          {
+            "value_sats": 5997000,
+            "script_pubkey_hex": "5220d301071a2a8d6c785b419520f179c1eaf385a5878663657673538df8ec482fb6"
+          }
+        ],
+        "non_witness_tx_hex": "0200000001e100578e89cedc6968f4fd50fc51206e8bb2f2ec670d178013f73aa71b4e64050000000000fdffffff02c0e1e400000000002252209d712479f8faa8143a6e260e555b512c9a2f05761e6066d995cd36a892870a37c8815b0000000000225220d301071a2a8d6c785b419520f179c1eaf385a5878663657673538df8ec482fb6806d0d00"
+      },
+      "tap_sighash_hex": "5e05ad538fd9a3ae02a156dd575f696a637769e8d8ecf52973ba99424a3e7001",
+      "signature_hex": "2a0004ce998ddb4fc46271a5c08773a86e1e2d7ca7554cd1e0657e22d064326cddae8c7b4cdcaa66a16885670b612ff09bf005892b96c9c9eb55c7beb85fc4fc6c0bacec80a693c6cd88f61dff8c1b77edda2df2f63e037324a967d1d100565848e9bda6076cbd4a7b1a2b4b5a870437e10909a48d2a4fd84ae63c494820dca0df55e83dbcdbc3f14dcf0628005042409acda47accf49abd4957ad897def9cc8867d3ba4b12e80fff09281e1c7d13f1fa4253691a2d3629dc7ea77f0f2e64b827f8bd9bfd4750136c4958bfb51902c97caf58c30bbdc4917bed93cc8c1b4863fcbf5c742abdb65d789c4c70c89f01bb02b9691bc663eac38255db956ad6ee335a0b7e7556f659e943d1d1cc7cdd43e1532a3ebd20643fa51a6da069f46245d69a8a3c16c756898cb32bc95903804410d46cab3b7c1a8d8b59d8178cf3f3974d3ca7ae8c169",
+      "sig_bytes": 325,
+      "non_witness_bytes": 137,
+      "witness_bytes": 400,
+      "weight_wu": 948,
+      "vbytes": 237
+    }
+  ],
+  "negative_vectors": [
+    {
+      "name": "neg_non_minimal_compactsize_u16",
+      "kind": "non_minimal_compact_size",
+      "bytes_hex": "fdfc00",
+      "reason": "Encodes 252 using 3-byte 0xfd prefix"
+    },
+    {
+      "name": "neg_non_minimal_compactsize_u32",
+      "kind": "non_minimal_compact_size",
+      "bytes_hex": "feffff0000",
+      "reason": "Encodes 65535 using 5-byte 0xfe prefix"
+    },
+    {
+      "name": "neg_invalid_bech32m_checksum",
+      "kind": "invalid_bech32m",
+      "address": "bc1zfyxcyv9qt8lhy9ard89nyafude9suga6ra9ufje4dw3qpc988mfq276eap",
+      "reason": "Single-character Bech32m checksum corruption"
+    },
+    {
+      "name": "neg_invalid_bech32m_mixed_case",
+      "kind": "invalid_bech32m",
+      "address": "Bc1zfyxcyv9qt8lhy9ard89nyafude9suga6ra9ufje4dw3qpc988mfq276eax",
+      "reason": "BIP-350 forbids mixed-case Bech32m strings"
+    },
+    {
+      "name": "neg_wrong_tagged_hash_tapleaf",
+      "kind": "wrong_tagged_hash",
+      "wrong_tag": "WrongLeafTag",
+      "leaf_script_hex": "20e8653f0ed2dd9c1df688de9555ec254c90f1fb3faad794844aa1a29c18d241ffbc",
+      "expected_tapleaf_hash_hex": "490d8230a059ff7217a369cb32753c6e4b0e23ba1f4bc4cb356ba200e0a73ed2",
+      "reason": "Non-standard tagged hash must not match BIP-341/360 TapLeaf"
+    },
+    {
+      "name": "neg_mutated_sig_counter_196B",
+      "kind": "mutated_witness",
+      "base_vector": "P2MR_WOTSC_196B_m0_SingleLeaf",
+      "mutate_target": "signature",
+      "byte_index": 3,
+      "xor_mask": 1,
+      "reason": "Counter tamper breaks fixed-sum / leading-zero XOF constraint"
+    },
+    {
+      "name": "neg_mutated_sig_chain_211B",
+      "kind": "mutated_witness",
+      "base_vector": "P2MR_WOTSC_211B_m1_TwoLeaf",
+      "mutate_target": "signature",
+      "byte_index": 10,
+      "xor_mask": 1,
+      "reason": "Chain element tamper breaks WOTS+C public-key root"
+    },
+    {
+      "name": "neg_mutated_merkle_sibling_196B",
+      "kind": "mutated_witness",
+      "base_vector": "P2MR_WOTSC_196B_m1_TwoLeaf",
+      "mutate_target": "control_block",
+      "byte_index": 5,
+      "xor_mask": 128,
+      "reason": "Merkle sibling tamper breaks BIP-360 P2MR TapBranch root"
+    },
+    {
+      "name": "neg_mutated_sighash_325B",
+      "kind": "mutated_witness",
+      "base_vector": "P2MR_XMSS_WOTSC_325B_q256_m1",
+      "mutate_target": "sighash",
+      "byte_index": 0,
+      "xor_mask": 1,
+      "reason": "1-bit TapSighash mutation breaks XMSS-WOTS+C verification"
+    }
+  ]
+}

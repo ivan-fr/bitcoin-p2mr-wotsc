@@ -129,6 +129,7 @@ add_executable(test_bitcoin
   validation_tests.cpp
   validationinterface_tests.cpp
   versionbits_tests.cpp
+  wotsc_tests.cpp
 )
 
 include(TargetDataSources)
@@ -138,6 +139,7 @@ target_json_data_sources(test_bitcoin
   data/blockfilters.json
   data/key_io_invalid.json
   data/key_io_valid.json
+  data/p2mr_wotsc_vectors.json
   data/script_tests.json
   data/sighash.json
   data/tx_invalid.json
