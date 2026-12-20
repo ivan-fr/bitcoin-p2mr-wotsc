@@ -2090,7 +2090,9 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
             ((control.size() - P2MR_CONTROL_BASE_SIZE) % P2MR_CONTROL_NODE_SIZE) != 0) {
             return set_error(serror, SCRIPT_ERR_TAPROOT_WRONG_CONTROL_SIZE);
         }
-        if ((control[0] & 1) != 0) {
+        if ((control[0] & 1) != 1) {
+            // BIP-360 v0.13.0 mandates that the unused LSB (parity bit) of c[0] is strictly 1
+            // (e.g., 0xc1 for Tapscript leaf version 0xc0 = c[0] & 0xfe).
             return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
         }
         const uint8_t leaf_version = control[0] & TAPROOT_LEAF_MASK;

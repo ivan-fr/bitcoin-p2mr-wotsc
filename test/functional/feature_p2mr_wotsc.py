@@ -291,13 +291,15 @@ def xmss_sign_leaf(master_sk: bytes, pk_seed: bytes, leaf_idx: int, auth_path: l
 def build_p2mr_output(pubkey: bytes, sibling_hash: bytes | None = None):
     leaf_script = CScript([pubkey, OP_CHECKSIG_WOTSC])
     tapleaf = TaggedHash("TapLeaf", bytes([LEAF_VERSION_TAPSCRIPT]) + ser_string(bytes(leaf_script)))
+    # BIP-360 v0.13.0 mandates control_byte LSB = 1 (0xc1 for Tapscript leaf version 0xc0).
+    p2mr_ctrl_byte = LEAF_VERSION_TAPSCRIPT | 0x01
     if sibling_hash is None:
         root = tapleaf
-        control_block = bytes([LEAF_VERSION_TAPSCRIPT])
+        control_block = bytes([p2mr_ctrl_byte])
     else:
         a, b = (tapleaf, sibling_hash) if tapleaf <= sibling_hash else (sibling_hash, tapleaf)
         root = TaggedHash("TapBranch", a + b)
-        control_block = bytes([LEAF_VERSION_TAPSCRIPT]) + sibling_hash
+        control_block = bytes([p2mr_ctrl_byte]) + sibling_hash
     spk = CScript([OP_2, root])
     return spk, leaf_script, control_block, root
 
@@ -433,9 +435,9 @@ class P2MRWotsCTest(BitcoinTestFramework):
             assert_raises_rpc_error(-26, "Invalid WOTS+C signature hash type",
                                     node.sendrawtransaction, make_tx_hex([sig + b"\x00", bytes(leaf_script), control_block]))
 
-            # 3e. Non-zero parity bit in P2MR control block -> rejected
+            # 3e. Zero parity bit (0xc0) in BIP-360 v0.13.0 P2MR control block -> rejected
             bad_ctrl_parity = bytearray(control_block)
-            bad_ctrl_parity[0] |= 0x01
+            bad_ctrl_parity[0] &= 0xFE
             assert_raises_rpc_error(-26, "Witness program hash mismatch",
                                     node.sendrawtransaction, make_tx_hex([sig, bytes(leaf_script), bytes(bad_ctrl_parity)]))
 
@@ -486,7 +488,7 @@ class P2MRWotsCTest(BitcoinTestFramework):
                     ("mutated_ctr", bytes(bad_sig_ctr).hex(), wit_items[1], wit_items[2]),
                     ("mutated_chain", bytes(bad_sig_chain).hex(), wit_items[1], wit_items[2]),
                     ("explicit_ht00", (sig + b"\x00").hex(), wit_items[1], wit_items[2]),
-                    ("nonzero_parity", wit_items[0], wit_items[1], bytes(bad_ctrl_parity).hex()),
+                    ("zero_parity", wit_items[0], wit_items[1], bytes(bad_ctrl_parity).hex()),
                 ]:
                     res_bad = self._run_rust_verify(rust_bin, spk_hex, b_sig, b_leaf, b_cb, sh_hex)
                     assert res_bad.returncode != 0, (

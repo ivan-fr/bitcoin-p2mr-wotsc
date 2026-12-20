@@ -306,9 +306,9 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_negative_vectors)
         BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
     }
     {
-        // 2. Non-zero parity bit in P2MR control block (0xc1) MUST fail.
+        // 2. Zero parity bit in P2MR control block (0xc0) MUST fail per BIP-360 v0.13.0 (c[0] & 1 == 1).
         CMutableTransaction mtx = base0.mtx;
-        mtx.vin[0].scriptWitness.stack[2][0] = 0xc1;
+        mtx.vin[0].scriptWitness.stack[2][0] = 0xc0;
         const CTransaction tx{mtx};
         PrecomputedTransactionData txdata;
         txdata.Init(tx, std::vector<CTxOut>{base0.spent_outputs});
@@ -320,7 +320,7 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_negative_vectors)
     {
         // 3. Invalid control block size (2 bytes) MUST fail with SCRIPT_ERR_TAPROOT_WRONG_CONTROL_SIZE.
         CMutableTransaction mtx = base0.mtx;
-        mtx.vin[0].scriptWitness.stack[2] = {0xc0, 0x00};
+        mtx.vin[0].scriptWitness.stack[2] = {0xc1, 0x00};
         const CTransaction tx{mtx};
         PrecomputedTransactionData txdata;
         txdata.Init(tx, std::vector<CTxOut>{base0.spent_outputs});
@@ -373,7 +373,7 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_negative_vectors)
         uint256 bad_leaf_hash = ComputeTapleafHash(TAPROOT_LEAF_TAPSCRIPT, bad_leaf_bytes);
         CScript bad_spk = BuildP2MRScriptPubKey(bad_leaf_hash);
         CMutableTransaction mtx = base0.mtx;
-        mtx.vin[0].scriptWitness.stack = {base0.signature, bad_leaf_bytes, {TAPROOT_LEAF_TAPSCRIPT}};
+        mtx.vin[0].scriptWitness.stack = {base0.signature, bad_leaf_bytes, {static_cast<unsigned char>(TAPROOT_LEAF_TAPSCRIPT | 1)}};
         const CTransaction tx{mtx};
         std::vector<CTxOut> spent{CTxOut{base0.spent_outputs[0].nValue, bad_spk}};
         PrecomputedTransactionData txdata;
@@ -411,7 +411,7 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_negative_vectors)
         CScript dos_spk2 = BuildP2MRScriptPubKey(dos_root2);
 
         CMutableTransaction mtx = base0.mtx;
-        mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(259, 0), dos_leaf2_bytes, {TAPROOT_LEAF_TAPSCRIPT}};
+        mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(259, 0), dos_leaf2_bytes, {static_cast<unsigned char>(TAPROOT_LEAF_TAPSCRIPT | 1)}};
         std::vector<CTxOut> spent{CTxOut{base0.spent_outputs[0].nValue, dos_spk2}};
         PrecomputedTransactionData txdata;
         txdata.Init(mtx, std::vector<CTxOut>{spent});
@@ -444,7 +444,7 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_negative_vectors)
         CScript cdos_spk = BuildP2MRScriptPubKey(cdos_root);
 
         CMutableTransaction cmtx = base0.mtx;
-        cmtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(259, 0), cdos_bytes, {TAPROOT_LEAF_TAPSCRIPT}};
+        cmtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(259, 0), cdos_bytes, {static_cast<unsigned char>(TAPROOT_LEAF_TAPSCRIPT | 1)}};
         std::vector<CTxOut> cspent{CTxOut{base0.spent_outputs[0].nValue, cdos_spk}};
         PrecomputedTransactionData ctxdata;
         ctxdata.Init(cmtx, std::vector<CTxOut>{cspent});
@@ -485,7 +485,7 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_fast_259B_and_sighash_all)
     mtx.vin.emplace_back(COutPoint{Txid::FromUint256(uint256::ONE), 0}, CScript{}, 0xfffffffdU);
     mtx.vout.emplace_back(750000, p2mr_spk);
     mtx.vout.emplace_back(249000, p2mr_spk);
-    mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(259, 0), leaf_bytes, {TAPROOT_LEAF_TAPSCRIPT}};
+    mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(259, 0), leaf_bytes, {static_cast<unsigned char>(TAPROOT_LEAF_TAPSCRIPT | 1)}};
 
     std::vector<CTxOut> spent{CTxOut{1000000, p2mr_spk}};
     PrecomputedTransactionData txdata;
@@ -578,7 +578,7 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_tagged_profiles_05_06_07)
         mtx.vin.emplace_back(COutPoint{Txid::FromUint256(uint256::ONE), static_cast<uint32_t>(idx)}, CScript{}, 0xfffffffdU);
         mtx.vout.emplace_back(750000, p2mr_spk);
         mtx.vout.emplace_back(249000, p2mr_spk);
-        mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(prof.sig_bytes, 0), leaf_bytes, {TAPROOT_LEAF_TAPSCRIPT}};
+        mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(prof.sig_bytes, 0), leaf_bytes, {static_cast<unsigned char>(TAPROOT_LEAF_TAPSCRIPT | 1)}};
 
         std::vector<CTxOut> spent{CTxOut{1000000, p2mr_spk}};
         PrecomputedTransactionData txdata;
@@ -675,7 +675,7 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_tagged_profiles_05_06_07)
             const CScript wrong_spk = BuildP2MRScriptPubKey(wrong_root);
 
             CMutableTransaction bad_mtx = mtx;
-            bad_mtx.vin[0].scriptWitness.stack = {*sig_def, wrong_leaf_bytes, {TAPROOT_LEAF_TAPSCRIPT}};
+            bad_mtx.vin[0].scriptWitness.stack = {*sig_def, wrong_leaf_bytes, {static_cast<unsigned char>(TAPROOT_LEAF_TAPSCRIPT | 1)}};
             const CTransaction bad_tx{bad_mtx};
             std::vector<CTxOut> wrong_spent{CTxOut{1000000, wrong_spk}};
             PrecomputedTransactionData wrong_txdata;
@@ -710,7 +710,7 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_tagged_profiles_05_06_07)
         bad_mtx.version = 2;
         bad_mtx.vin.emplace_back(COutPoint{Txid::FromUint256(uint256::ONE), 0}, CScript{}, 0xfffffffdU);
         bad_mtx.vout.emplace_back(999000, bad_spk);
-        bad_mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(196, 0x01), bad_leaf_bytes, {TAPROOT_LEAF_TAPSCRIPT}};
+        bad_mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(196, 0x01), bad_leaf_bytes, {static_cast<unsigned char>(TAPROOT_LEAF_TAPSCRIPT | 1)}};
         const CTransaction bad_tx{bad_mtx};
         std::vector<CTxOut> bad_spent{CTxOut{1000000, bad_spk}};
         PrecomputedTransactionData bad_txdata;
