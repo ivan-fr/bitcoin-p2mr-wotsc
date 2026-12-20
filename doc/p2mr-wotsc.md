@@ -2,7 +2,7 @@
 
 **Author:** Ivan Bešević (Independent Researcher)  
 **Base:** Bitcoin Core `v30.5` (`p2mr-wotsc` branch)  
-**Formal Specification & Lean 4 Proof Suite:** [`crypto-bitcoin-pq-sigs-lean4` (`v1.5.1`)](https://github.com/ivan-fr/crypto-bitcoin-pq-sigs-lean4)
+**Formal Specification & Lean 4 Proof Suite:** [`crypto-bitcoin-pq-sigs-lean4` (`v1.6.1`)](https://github.com/ivan-fr/crypto-bitcoin-pq-sigs-lean4)
 
 > **Experimental Research Prototype:** This branch is a consensus-research implementation active by default on `regtest` (and configurable via `-vbparams=p2mr_wotsc:...` on `signet`/`testnet`). It is **not** intended for mainnet deployment.
 
@@ -20,7 +20,7 @@ This branch implements:
 
 2. **`OP_CHECKSIG_WOTSC` (`0xbc`, redefining Tapscript `OP_SUCCESS188` under leaf version `0xc0`):**
    - Zero-external-dependency C++20 verifier (`src/script/wotsc.{h,cpp}`) using Bitcoin Core's native hardware-accelerated `CSHA256` directly.
-   - Exact counter-mode `SHA-256` XOF mixed-radix decoder (including exact non-power-of-two rejection sampling `raw < prod(radices)`) matching the formal `crypto-bitcoin-pq-sigs-lean4` `v1.5.1` Lean 4 specification (`P2MRVerifier.lean`, `WotsCExactDP.lean`, `StarsAndBarsBound.lean`) and Rust/C99/Python reference verifiers bit-for-bit.
+   - Exact counter-mode `SHA-256` XOF mixed-radix decoder (including exact non-power-of-two rejection sampling `raw < prod(radices)`) matching the formal `crypto-bitcoin-pq-sigs-lean4` `v1.6.1` Lean 4 specification (`P2MRVerifier.lean`, `WotsCExactDP.lean`, `StarsAndBarsBound.lean`) and Rust/C99/Python reference verifiers bit-for-bit.
    - BIP-342 validation-weight (`sigop`) budget deduction (`VALIDATION_WEIGHT_PER_SIGOP_PASSED = 50`) enforced in consensus on every non-empty signature check.
    - **Unambiguous, deterministic dispatch across all 8 certified 128-bit classical / 64-bit Grover profiles** (`0x01`–`0x08`, all `<= 325 B < 520 B`, supporting both default `SIGHASH_DEFAULT` and explicit 1-byte non-default BIP-341 sighash suffixes):
      - **32-byte untagged public keys (`pk_seed (16 B) || pk_root (16 B)`):** backward-compatible length-based dispatch across the five pairwise-distinct primary lengths (`196 B` -> `0x01`, `211 B` -> `0x02`, `243 B` -> `0x03`, `259 B` -> `0x08`, `325 B` -> `0x04`).
@@ -39,7 +39,7 @@ This branch implements:
 
 ### Primary Length-Dispatched Profiles (32 B Untagged or 33 B Tagged PubKey)
 
-| Profile ID (Tag) | Mode | Radices | `B` / `b_z` | Fixed Sum `S` | Domain `W / N` | Raw XOF `2^(B+b_z) / N` | Sig (B) | Exact `SHA-256` Ops | Live `bitcoind` 1-in 2-out (`m=0` / `m=1`, 32 B pk) | C++ Verify Latency (ARM64 SHA-NI) |
+| Profile ID (Tag) | Mode | Radices | `B` / `b_z` | Fixed Sum `S` | Domain `W / N` | Raw XOF `2^(B+b_z) / N` | Sig (B) | Exact `SHA-256` Calls | Live `bitcoind` 1-in 2-out (`m=0` / `m=1`, 32 B pk) | C++ Verify Latency (ARM64 SHA-NI) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `wotsc_128_196B_g20` (`0x01`) | 1-time UTXO | `1024×12` | `120 / 8` | `7,135` | `4,093.26` | `1,047,875.45` (`<= 2^20`) | **196** | `5,143` | **785 WU (197 vB)** / **817 WU (205 vB)** | `153.5 µs` (`6,513/s`) |
 | `wotsc_128_211B_g12` (`0x02`) | 1-time Hybrid | `1024×11 + 512×2` | `128 / 0` | `7,136` | `4,093.07` | `4,093.07` (`<= 2^12`) | **211** | `5,141` | `800 WU (200 vB)` / **832 WU (208 vB)** | `152.9 µs` (`6,540/s`) |
@@ -51,13 +51,13 @@ This branch implements:
 
 Wired directly into live `OP_CHECKSIG_WOTSC` script validation (`VerifyScript` and `bitcoind -regtest`) via 33-byte profile-tagged public keys (`profile_tag || pk_seed || pk_root`):
 
-| Profile ID (Tag) | Mode | Radices | `B` / `b_z` | Fixed Sum `S` | Domain `W / N` | Raw XOF `2^(B+b_z) / N` | Sig (B) | Exact `SHA-256` Ops | Live `bitcoind` 1-in 2-out (`m=0`, 33 B tagged pk) | C++ Verify Latency (ARM64 SHA-NI) |
+| Profile ID (Tag) | Mode | Radices | `B` / `b_z` | Fixed Sum `S` | Domain `W / N` | Raw XOF `2^(B+b_z) / N` | Sig (B) | Exact `SHA-256` Calls | Live `bitcoind` 1-in 2-out (`m=0`, 33 B tagged pk) | C++ Verify Latency (ARM64 SHA-NI) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `wotsc_128_opt_196B_g20` (`0x05`) | 1-time Near-Optimal | `1626×6 + 1625×6` | `129 / 0` | `15,033` | `1,047,952.75` (`<= 2^20`) | `2,095,886.23` (`<= 2^21`) | **196** | `4,463` | **786 WU (197 vB)** | `136.7 µs` (`7,315/s`) |
 | `wotsc_128_fast_243B_g16` (`0x06`) | 1-time Fast-Verify Hybrid | `371×8 + 370×7` | `129 / 0` | `3,953` | `65,419.05` (`<= 2^16`) | `130,668.33` (`<= 2^17`) | **243** | **1,592** | **833 WU (209 vB)** | **48.3 µs** (**20,719/s**) |
 | `wotsc_128_fast_258B_g10` (`0x07`) | 1-time Low-Grind Fast-Verify | `256×16` | `128 / 0` | `2,278` | `1,023.25` (`<= 2^10`) | `1,023.25` (`<= 2^10`) | **258** | `1,804` | **850 WU (213 vB)** | `55.6 µs` (`17,992/s`) |
 
-*Note on `crypto-bitcoin-pq-sigs-lean4` `v1.5.1` formalization scope:* `v1.5.1` formally certifies the exact DP counting specification, inclusion-exclusion equivalence on the published profiles, universal stars-and-bars verification-cost lower bound (`V_min = 4,426` at `l = 12`, `W / N <= 2^20`), exact counter-mode XOF bijection, and structural Quantum EUF-CMA (QROM/ROM) security reductions/accounting (with ROM/QROM query bounds for concrete `SHA-256` remaining standard external cryptographic assumptions).
+*Note on `crypto-bitcoin-pq-sigs-lean4` `v1.6.1` formalization scope (`259/259` audited public theorems):* `v1.6.1` formally certifies the exact DP counting specification, universal inclusion-exclusion-to-DP equivalence (`ieCountHybrid_eq_dpCount`), universal stars-and-bars verification-cost lower bound (`V_min = 4,426` at `l = 12`, `W / N <= 2^20`), exact counter-mode XOF bijection, instrumented message-level `SHA-256` invocation counting (`verifyWotsCCounted_snd_exact_of_accept`, distinct from raw 64-byte compression blocks), deterministic structural forgery-to-hash-break witness extraction along fixed target leaf-index paths, non-vacuous symbolic `RatQ` ROM/QROM advantage composition, and exact 0.01-bit accounting across all 46 profiles under a declared stylized per-primitive coefficient model (probabilistic/QROM adversary semantics, compressed-oracle proofs, concrete multi-target/grinding constants, and `SHA-256` cryptographic assumptions remain external).
 
 ---
 
