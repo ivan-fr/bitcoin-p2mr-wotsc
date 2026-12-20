@@ -2,7 +2,7 @@
 
 **Author:** Ivan Bešević (Independent Researcher)  
 **Base:** Bitcoin Core `v30.5` (`p2mr-wotsc` branch)  
-**Formal Specification & Lean 4 Proof Suite:** [`crypto-bitcoin-pq-sigs-lean4` (`v1.6.1`)](https://github.com/ivan-fr/crypto-bitcoin-pq-sigs-lean4)
+**Formal Specification & Lean 4 Proof Suite:** [`crypto-bitcoin-pq-sigs-lean4` (`v1.6.2`)](https://github.com/ivan-fr/crypto-bitcoin-pq-sigs-lean4)
 
 > **Experimental Research Prototype:** This branch is a consensus-research implementation active by default on `regtest` (and configurable via `-vbparams=p2mr_wotsc:...` on `signet`/`testnet`). It is **not** intended for mainnet deployment.
 
@@ -20,7 +20,7 @@ This branch implements:
 
 2. **`OP_CHECKSIG_WOTSC` (`0xbc`, redefining Tapscript `OP_SUCCESS188` under leaf version `0xc0`):**
    - Zero-external-dependency C++20 verifier (`src/script/wotsc.{h,cpp}`) using Bitcoin Core's native hardware-accelerated `CSHA256` directly.
-   - Exact counter-mode `SHA-256` XOF mixed-radix decoder (including exact non-power-of-two rejection sampling `raw < prod(radices)`) matching the formal `crypto-bitcoin-pq-sigs-lean4` `v1.6.1` Lean 4 specification (`P2MRVerifier.lean`, `WotsCExactDP.lean`, `StarsAndBarsBound.lean`) and Rust/C99/Python reference verifiers bit-for-bit.
+   - Exact counter-mode `SHA-256` XOF mixed-radix decoder (including exact non-power-of-two rejection sampling `raw < prod(radices)`) matching the formal `crypto-bitcoin-pq-sigs-lean4` `v1.6.2` Lean 4 specification (`P2MRVerifier.lean`, `WotsCExactDP.lean`, `StarsAndBarsBound.lean`) and Rust/C99/Python reference verifiers bit-for-bit (including both 32-byte untagged and 33-byte profile-tagged public keys across all 8 profiles `0x01`–`0x08`).
    - BIP-342 validation-weight (`sigop`) budget deduction (`VALIDATION_WEIGHT_PER_SIGOP_PASSED = 50`) enforced in consensus on every non-empty signature check.
    - **Unambiguous, deterministic dispatch across all 8 certified 128-bit classical / 64-bit Grover profiles** (`0x01`–`0x08`, all `<= 325 B < 520 B`, supporting both default `SIGHASH_DEFAULT` and explicit 1-byte non-default BIP-341 sighash suffixes):
      - **32-byte untagged public keys (`pk_seed (16 B) || pk_root (16 B)`):** backward-compatible length-based dispatch across the five pairwise-distinct primary lengths (`196 B` -> `0x01`, `211 B` -> `0x02`, `243 B` -> `0x03`, `259 B` -> `0x08`, `325 B` -> `0x04`).
@@ -57,7 +57,7 @@ Wired directly into live `OP_CHECKSIG_WOTSC` script validation (`VerifyScript` a
 | `wotsc_128_fast_243B_g16` (`0x06`) | 1-time Fast-Verify Hybrid | `371×8 + 370×7` | `129 / 0` | `3,953` | `65,419.05` (`<= 2^16`) | `130,668.33` (`<= 2^17`) | **243** | **1,592** | **833 WU (209 vB)** | **48.3 µs** (**20,719/s**) |
 | `wotsc_128_fast_258B_g10` (`0x07`) | 1-time Low-Grind Fast-Verify | `256×16` | `128 / 0` | `2,278` | `1,023.25` (`<= 2^10`) | `1,023.25` (`<= 2^10`) | **258** | `1,804` | **850 WU (213 vB)** | `55.6 µs` (`17,992/s`) |
 
-*Note on `crypto-bitcoin-pq-sigs-lean4` `v1.6.1` formalization scope (`259/259` audited public theorems):* `v1.6.1` formally certifies the exact DP counting specification, universal inclusion-exclusion-to-DP equivalence (`ieCountHybrid_eq_dpCount`), universal stars-and-bars verification-cost lower bound (`V_min = 4,426` at `l = 12`, `W / N <= 2^20`), exact counter-mode XOF bijection, instrumented message-level `SHA-256` invocation counting (`verifyWotsCCounted_snd_exact_of_accept`, distinct from raw 64-byte compression blocks), deterministic structural forgery-to-hash-break witness extraction along fixed target leaf-index paths, non-vacuous symbolic `RatQ` ROM/QROM advantage composition, and exact 0.01-bit accounting across all 46 profiles under a declared stylized per-primitive coefficient model (probabilistic/QROM adversary semantics, compressed-oracle proofs, concrete multi-target/grinding constants, and `SHA-256` cryptographic assumptions remain external).
+*Note on `crypto-bitcoin-pq-sigs-lean4` `v1.6.2` formalization scope (`259/259` audited public theorems):* `v1.6.2` formally certifies the exact DP counting specification, universal inclusion-exclusion-to-DP equivalence (`ieCountHybrid_eq_dpCount`), universal stars-and-bars verification-cost lower bound (`V_min = 4,426` at `l = 12`, `W / N <= 2^20`), exact counter-mode XOF bijection, instrumented message-level `SHA-256` invocation counting (`verifyWotsCCounted_snd_exact_of_accept`, distinct from raw 64-byte compression blocks), deterministic structural forgery-to-hash-break witness extraction along fixed target leaf-index paths, non-vacuous symbolic `RatQ` ROM/QROM advantage composition, and exact 0.01-bit accounting across all 46 profiles under a declared stylized per-primitive coefficient model (probabilistic/QROM adversary semantics, compressed-oracle proofs, concrete multi-target/grinding constants, and `SHA-256` cryptographic assumptions remain external).
 
 ---
 
@@ -83,18 +83,20 @@ cmake --build build -j$(nproc 2>/dev/null || sysctl -n hw.ncpu) --target bitcoin
 > **Test Scope:** The 75 C++ Boost test cases below (`5` `wotsc_tests` cases + `70` Bitcoin Core consensus/script regression test cases, extended from the prior 74-case subset with `p2mr_wotsc_tagged_profiles_05_06_07`) are a **targeted consensus/script subset** of Bitcoin Core's full upstream `test_bitcoin` suite—not the entire upstream Bitcoin Core unit/functional test matrix.
 
 ```bash
-# P2MR + OP_CHECKSIG_WOTSC positive vectors (5), negative vectors (9), edge cases,
-# live VerifyScript checks for 0x05/0x06/0x07 tagged profiles + 259B, and latency benchmarks:
+# P2MR + OP_CHECKSIG_WOTSC positive vectors (10, covering all 8 profiles 0x01-0x08),
+# negative vectors (16), edge cases, live VerifyScript checks for 0x05/0x06/0x07 tagged profiles + 259B, and latency benchmarks:
 ./build/bin/test_bitcoin --run_test=wotsc_tests --log_level=message
 
 # Targeted Bitcoin Core consensus/script regression subset (70 Boost test cases):
 ./build/bin/test_bitcoin --run_test=script_tests,script_standard_tests,script_segwit_tests,script_p2sh_tests,script_assets_tests,sighash_tests,sigopcount_tests,bech32_tests,transaction_tests,txvalidation_tests,versionbits_tests
 ```
 
-### 3. Run Live `bitcoind -regtest` End-to-End Functional Test
+### 3. Run Live `bitcoind -regtest` End-to-End Functional Test (with Live 10/10 Rust Cross-Verification)
 
 ```bash
-python3 test/functional/feature_p2mr_wotsc.py --configfile=build/test/config.ini
+python3 test/functional/feature_p2mr_wotsc.py \
+  --configfile=build/test/config.ini \
+  --rust-verifier=/path/to/crypto-bitcoin-pq-sigs-lean4/rust_verifier/target/release/btc-pq-sigs-verifier
 ```
 
-This starts an actual `bitcoind -regtest` node, confirms `p2mr_wotsc` activation via `getdeploymentinfo`, funds BIP-360 P2MR (`OP_2`) outputs, verifies rejection of mutated signatures / invalid sizes / explicit `0x00` sighash suffixes / control blocks / parity bits / key-path spends, broadcasts and mines **10** valid confirmed spends covering **all eight profiles** (`0x01`–`0x08`, including `0x05`, `0x06`, and `0x07` via 33-byte profile-tagged public keys), and asserts exact `weight` and `vsize` via `getrawtransaction`.
+This starts an actual `bitcoind -regtest` node, confirms `p2mr_wotsc` activation via `getdeploymentinfo`, funds BIP-360 P2MR (`OP_2`) outputs, verifies rejection of mutated signatures / invalid sizes / explicit `0x00` sighash suffixes / control blocks / parity bits / key-path spends, broadcasts and mines **10** valid confirmed spends covering **all eight profiles** (`0x01`–`0x08`, including `0x05`, `0x06`, and `0x07` via 33-byte profile-tagged public keys), asserts exact `weight` and `vsize` via `getrawtransaction`, and (when `--rust-verifier` is supplied, as enforced in CI) passes all **10/10** confirmed on-chain `txinwitness` stacks (plus 40/40 tampered rejections) directly into the zero-dependency Rust reference verifier (`btc-pq-sigs-verifier verify-witness`).

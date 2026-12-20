@@ -65,5 +65,16 @@ jobs:
         run: |
           ./build/bin/test_bitcoin --run_test=script_tests,script_standard_tests,script_segwit_tests,script_p2sh_tests,script_assets_tests,sighash_tests,sigopcount_tests,bech32_tests,transaction_tests,txvalidation_tests,versionbits_tests
 
-      - name: Run live bitcoind -regtest P2MR + OP_CHECKSIG_WOTSC functional test
-        run: python3 test/functional/feature_p2mr_wotsc.py --configfile=build/test/config.ini
+      - name: Cross-repo vector identity & zero-dependency Rust verifier build
+        run: |
+          rm -rf /tmp/crypto-bitcoin-pq-sigs-lean4
+          git clone --depth 1 --branch main https://github.com/ivan-fr/crypto-bitcoin-pq-sigs-lean4.git /tmp/crypto-bitcoin-pq-sigs-lean4
+          diff -u src/test/data/p2mr_wotsc_vectors.json /tmp/crypto-bitcoin-pq-sigs-lean4/data/bitcoin_core_p2mr_vectors.json
+          RUSTFLAGS="-D warnings" cargo test --release --manifest-path /tmp/crypto-bitcoin-pq-sigs-lean4/rust_verifier/Cargo.toml
+          RUSTFLAGS="-D warnings" cargo run --release --manifest-path /tmp/crypto-bitcoin-pq-sigs-lean4/rust_verifier/Cargo.toml -- verify-vectors /tmp/crypto-bitcoin-pq-sigs-lean4
+
+      - name: Run live bitcoind -regtest P2MR + OP_CHECKSIG_WOTSC functional test with 10/10 Rust cross-verification
+        run: |
+          python3 test/functional/feature_p2mr_wotsc.py \
+            --configfile=build/test/config.ini \
+            --rust-verifier=/tmp/crypto-bitcoin-pq-sigs-lean4/rust_verifier/target/release/btc-pq-sigs-verifier

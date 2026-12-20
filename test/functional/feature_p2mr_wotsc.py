@@ -19,7 +19,9 @@ eight certified post-quantum profiles (10 confirmed regtest spends):
 
 import hashlib
 import math
+import os
 import struct
+import subprocess
 
 from test_framework.messages import (
     COutPoint,
@@ -301,13 +303,33 @@ def build_p2mr_output(pubkey: bytes, sibling_hash: bytes | None = None):
 
 
 class P2MRWotsCTest(BitcoinTestFramework):
+    def add_options(self, parser):
+        parser.add_argument(
+            "--rust-verifier",
+            dest="rust_verifier",
+            default=os.environ.get("RUST_WOTSC_VERIFIER", ""),
+            help="Path to btc-pq-sigs-verifier binary for live regtest->Rust cross-verification of all 10 confirmed spends",
+        )
+
     def set_test_params(self):
         self.num_nodes = 1
         self.setup_clean_chain = True
 
+    def _run_rust_verify(self, rust_bin: str, spk_hex: str, sig_hex: str, leaf_hex: str, cb_hex: str, sighash_hex: str, expected_profile: str | None = None):
+        cmd = [rust_bin, "verify-witness", spk_hex, sig_hex, leaf_hex, cb_hex, sighash_hex]
+        if expected_profile is not None:
+            cmd.append(expected_profile)
+        return subprocess.run(cmd, capture_output=True, text=True, check=False)
+
     def run_test(self):
         node = self.nodes[0]
         wallet = MiniWallet(node)
+        rust_bin = getattr(self.options, "rust_verifier", "") or ""
+        if rust_bin:
+            assert os.path.isfile(rust_bin), f"Rust verifier binary not found: {rust_bin}"
+            self.log.info(f"Live Bitcoin Core -> Rust cross-verification ENABLED: {rust_bin}")
+        rust_verified = 0
+        rust_tamper_rejected = 0
 
         # Confirm p2mr_wotsc deployment is active on regtest.
         dep_info = node.getdeploymentinfo()
@@ -443,9 +465,46 @@ class P2MRWotsCTest(BitcoinTestFramework):
             assert spend_txid not in node.getrawmempool()
             confirmed = node.getrawtransaction(spend_txid, True, block_hash)
             assert_equal(confirmed["confirmations"], 1)
+
+            # 7. Cross-verify the confirmed on-chain regtest witness directly in the zero-dependency Rust verifier!
+            if rust_bin:
+                wit_items = confirmed["vin"][0]["txinwitness"]
+                assert_equal(len(wit_items), 3)
+                spk_hex = bytes(p2mr_spk).hex()
+                sh_hex = sighash.hex()
+                res_ok = self._run_rust_verify(
+                    rust_bin, spk_hex, wit_items[0], wit_items[1], wit_items[2], sh_hex, profile_name
+                )
+                assert res_ok.returncode == 0, (
+                    f"Rust verifier rejected confirmed regtest witness for {profile_name}: {res_ok.stderr}"
+                )
+                assert_equal(res_ok.stdout.strip(), f"OK {profile_name}")
+                rust_verified += 1
+
+                # Confirm Rust verifier also rejects 4 tampered variants identically to bitcoind.
+                for bad_label, b_sig, b_leaf, b_cb in [
+                    ("mutated_ctr", bytes(bad_sig_ctr).hex(), wit_items[1], wit_items[2]),
+                    ("mutated_chain", bytes(bad_sig_chain).hex(), wit_items[1], wit_items[2]),
+                    ("explicit_ht00", (sig + b"\x00").hex(), wit_items[1], wit_items[2]),
+                    ("nonzero_parity", wit_items[0], wit_items[1], bytes(bad_ctrl_parity).hex()),
+                ]:
+                    res_bad = self._run_rust_verify(rust_bin, spk_hex, b_sig, b_leaf, b_cb, sh_hex)
+                    assert res_bad.returncode != 0, (
+                        f"Rust verifier accepted tampered {bad_label} witness for {profile_name}!"
+                    )
+                    rust_tamper_rejected += 1
+
             self.log.info(
                 f"  PASS {profile_name} ({mode_label}, m={depth}): txid={spend_txid[:16]}... "
                 f"pk={len(pubkey)} B sig={len(sig)} B weight={decoded['weight']} WU vsize={decoded['vsize']} vB (confirmed!)"
+            )
+
+        if rust_bin:
+            assert_equal(rust_verified, len(test_cases))
+            assert_equal(rust_tamper_rejected, 4 * len(test_cases))
+            self.log.info(
+                f"CROSS-REPO INTEROP PASS: {rust_verified}/{len(test_cases)} confirmed bitcoind -regtest witnesses "
+                f"(all 8 profiles 0x01-0x08) verified in Rust + {rust_tamper_rejected}/{rust_tamper_rejected} tampered rejects!"
             )
 
         self.log.info("ALL 10 BIP-360 P2MR + OP_CHECKSIG_WOTSC regtest functional tests PASSED!")

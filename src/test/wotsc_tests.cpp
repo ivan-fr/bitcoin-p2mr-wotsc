@@ -68,6 +68,7 @@ struct ParsedPositiveVector {
     std::vector<unsigned char> pk_seed;
     std::vector<unsigned char> pk_root;
     std::vector<unsigned char> pubkey32;
+    std::vector<unsigned char> pubkey;
     std::vector<unsigned char> leaf_script_bytes;
     uint256 tapleaf_hash;
     std::vector<unsigned char> control_block;
@@ -91,7 +92,17 @@ ParsedPositiveVector ParseVector(const UniValue& v)
     p.pk_root = ParseHex(v["pk_root_hex"].get_str());
     p.pubkey32.insert(p.pubkey32.end(), p.pk_seed.begin(), p.pk_seed.end());
     p.pubkey32.insert(p.pubkey32.end(), p.pk_root.begin(), p.pk_root.end());
+    if (v.exists("profile_tag_hex")) {
+        const auto tag_bytes = ParseHex(v["profile_tag_hex"].get_str());
+        BOOST_REQUIRE_EQUAL(tag_bytes.size(), 1U);
+        const auto tagged = wotsc::MakeTaggedPubKey(tag_bytes[0], p.pubkey32);
+        p.pubkey.assign(tagged.begin(), tagged.end());
+    } else {
+        p.pubkey = p.pubkey32;
+    }
     p.leaf_script_bytes = ParseHex(v["leaf_script_hex"].get_str());
+    const CScript expected_leaf = BuildWotsCLeafScript(p.pubkey);
+    BOOST_REQUIRE(std::vector<unsigned char>(expected_leaf.begin(), expected_leaf.end()) == p.leaf_script_bytes);
     p.tapleaf_hash = ParseRawBytes32(v["tapleaf_hash_hex"].get_str());
     p.control_block = ParseHex(v["control_block_hex"].get_str());
     p.p2mr_root = ParseRawBytes32(v["p2mr_root_hex"].get_str());
@@ -122,7 +133,7 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_positive_vectors)
     BOOST_REQUIRE(root.read(json_tests::p2mr_wotsc_vectors));
     const UniValue& pos = root["positive_vectors"];
     BOOST_REQUIRE(pos.isArray());
-    BOOST_REQUIRE_EQUAL(pos.size(), 5U);
+    BOOST_REQUIRE_EQUAL(pos.size(), 10U);
 
     constexpr unsigned int flags = STANDARD_SCRIPT_VERIFY_FLAGS | SCRIPT_VERIFY_P2MR_WOTSC;
 
@@ -165,8 +176,11 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_positive_vectors)
                                            SigVersion::TAPSCRIPT, txdata, MissingDataBehavior::ASSERT_FAIL));
         BOOST_CHECK(computed_sighash == vec.tap_sighash);
 
-        // 5. Direct raw WOTS+C / XMSS-WOTS+C signature verification passes.
-        BOOST_CHECK(wotsc::VerifyRawSignature(vec.signature, vec.pubkey32, computed_sighash));
+        // 5. Direct WOTS+C / XMSS-WOTS+C signature verification passes (both 32B untagged and 33B tagged).
+        BOOST_CHECK(wotsc::VerifySignature(vec.signature, vec.pubkey, computed_sighash));
+        if (vec.pubkey.size() == wotsc::WOTSC_PUBKEY_SIZE) {
+            BOOST_CHECK(wotsc::VerifyRawSignature(vec.signature, vec.pubkey32, computed_sighash));
+        }
 
         // 6. Full Bitcoin Core VerifyScript execution passes cleanly.
         ScriptError serror = SCRIPT_ERR_UNKNOWN_ERROR;
@@ -183,7 +197,7 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_negative_vectors)
     const UniValue& pos = root["positive_vectors"];
     const UniValue& neg = root["negative_vectors"];
     BOOST_REQUIRE(neg.isArray());
-    BOOST_REQUIRE_EQUAL(neg.size(), 9U);
+    BOOST_REQUIRE_EQUAL(neg.size(), 16U);
 
     std::map<std::string, ParsedPositiveVector> by_name;
     for (size_t i = 0; i < pos.size(); ++i) {
@@ -221,7 +235,7 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_negative_vectors)
             if (target == "sighash") {
                 uint256 bad_sighash = base.tap_sighash;
                 bad_sighash.begin()[byte_idx] ^= xor_mask;
-                BOOST_CHECK(!wotsc::VerifyRawSignature(base.signature, base.pubkey32, bad_sighash));
+                BOOST_CHECK(!wotsc::VerifySignature(base.signature, base.pubkey, bad_sighash));
             } else {
                 CMutableTransaction bad_mtx = base.mtx;
                 if (target == "signature") {
@@ -242,6 +256,35 @@ BOOST_AUTO_TEST_CASE(p2mr_wotsc_negative_vectors)
                 } else {
                     BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
                 }
+            }
+        } else if (kind == "mutated_leaf_recommit") {
+            const auto& base = by_name.at(nv["base_vector"].get_str());
+            const unsigned char new_tag = static_cast<unsigned char>(nv["new_profile_tag"].getInt<int>());
+            const std::string expected_err = nv["expected_error"].get_str();
+            std::vector<unsigned char> bad_leaf = base.leaf_script_bytes;
+            BOOST_REQUIRE_EQUAL(bad_leaf.size(), 35U);
+            BOOST_REQUIRE_EQUAL(bad_leaf[0], 0x21U);
+            bad_leaf[1] = new_tag;
+
+            const uint256 new_leaf_hash = ComputeTapleafHash(TAPROOT_LEAF_TAPSCRIPT, bad_leaf);
+            const uint256 new_root = ComputeP2MRMerkleRoot(base.control_block, new_leaf_hash);
+            const CScript new_spk = BuildP2MRScriptPubKey(new_root);
+
+            CMutableTransaction bad_mtx = base.mtx;
+            bad_mtx.vin[0].scriptWitness.stack = {base.signature, bad_leaf, base.control_block};
+            const CTransaction bad_tx{bad_mtx};
+            std::vector<CTxOut> new_spent{CTxOut{base.spent_outputs[0].nValue, new_spk}};
+            PrecomputedTransactionData txdata;
+            txdata.Init(bad_tx, std::vector<CTxOut>{new_spent});
+            ScriptError serror = SCRIPT_ERR_OK;
+            TransactionSignatureChecker checker(&bad_tx, 0, new_spent[0].nValue, txdata, MissingDataBehavior::ASSERT_FAIL);
+            BOOST_CHECK(!VerifyScript(CScript(), new_spk, &bad_tx.vin[0].scriptWitness, flags, checker, &serror));
+            if (expected_err == "pubkey_invalid") {
+                BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_PUBKEYTYPE);
+            } else if (expected_err == "sig_invalid") {
+                BOOST_CHECK_EQUAL(serror, SCRIPT_ERR_WOTSC_SIG);
+            } else {
+                BOOST_FAIL("Unexpected expected_error: " + expected_err);
             }
         } else {
             BOOST_FAIL("Unexpected negative vector kind: " + kind);
